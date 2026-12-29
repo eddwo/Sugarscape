@@ -601,4 +601,8 @@ class World:
         """0 when everyone has the same, close to 1 when one creature has everything."""
         v = sorted(c.sugar for c in self.creatures)
         n = len(v)
-        return sum((2 * (i + 1) - n - 1) * s for i, s in enumerate(v)) / (n * sum(v))
+        top = total = 0
+        for i, s in enumerate(v):  # plain adding, like world.js: Python 3.12's sum() rounds differently
+            top += (2 * (i + 1) - n - 1) * s
+            total += s
+        return top / (n * total)

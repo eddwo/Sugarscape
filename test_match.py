@@ -6,12 +6,14 @@
 Each day, both versions boil everything down to one number: every creature, everything it did
 that day, every gravestone and the sugar on every square. If the numbers ever differ, this finds
 the first day that went wrong and says which creature. It runs the JavaScript in Microsoft Edge,
-invisibly, so there is nothing to install.
+invisibly, so there is nothing to install. If Node.js is installed it is used instead (Linux, Mac, or
+Windows without Edge).
 """
 import html
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -112,11 +114,27 @@ function one(settings, seed, count) { const w = new World(settings, seed); let d
 """
 
 
+def in_node(node, expression):
+    """Work out a JavaScript expression with Node.js and bring back the answer."""
+    rules = (HERE / "world.js").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        script = Path(folder) / "run.js"
+        script.write_text(f"{rules}\n{JS}\nconsole.log(JSON.stringify({expression}));", encoding="utf-8")
+        done = subprocess.run([node, str(script)], capture_output=True, text=True, encoding="utf-8", timeout=300)
+    answer = done.stdout.strip() or done.stderr.strip() or "no answer from Node"
+    if not answer.startswith("["):
+        sys.exit(f"NOT CHECKED: world.js didn't finish. {answer[:500]}")
+    return json.loads(answer)
+
+
 def in_edge(expression):
-    """Work out a JavaScript expression in a hidden Edge page and bring back the answer."""
+    """Work out a JavaScript expression in Node.js if there is one, else in a hidden Edge page."""
+    node = shutil.which("node")
+    if node:
+        return in_node(node, expression)
     edge = next((p for p in EDGE if p.exists()), None)
     if not edge:
-        sys.exit("NOT CHECKED: Microsoft Edge wasn't found, so world.js could not be run.")
+        sys.exit("NOT CHECKED: neither Node.js nor Microsoft Edge was found, so world.js could not be run.")
     # pasted into the page, because Edge hides the details of errors from a separate local file
     rules = (HERE / "world.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
