@@ -1,0 +1,2542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Committee for Fairness — A Sugarscape Simulation</title>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS — Warm Editorial Field-Guide Aesthetic
+       ============================================================ */
+    :root {
+      --bg-page: #FBF7EE;
+      --bg-card: #FFFDF8;
+      --bg-subtle: #F4EDE0;
+      --bg-inset: #EFE6D5;
+      --ink: #262420;
+      --ink-muted: #665E52;
+      --ink-soft: #8A8070;
+      --border: #E5DCCB;
+      --border-strong: #D2C5AE;
+
+      --vera: #1F7A8C;
+      --vera-soft: #E3F1F4;
+      --pim: #E06D2B;
+      --pim-soft: #FBECE3;
+      --gold: #D99116;
+      --gold-soft: #FBF1DC;
+      --sage: #6D8259;
+      --sage-soft: #EDF1E6;
+      --danger: #B34233;
+      --danger-soft: #F9E9E6;
+
+      --radius: 14px;
+      --radius-sm: 9px;
+      --shadow-card: 0 2px 10px rgba(38, 36, 32, 0.045), 0 1px 2px rgba(38, 36, 32, 0.04);
+      --shadow-btn: 0 1px 2px rgba(38, 36, 32, 0.08);
+
+      --font-serif: Georgia, 'Times New Roman', serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle paper-grain vignette */
+    body {
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(229, 157, 25, 0.06), transparent 38%),
+        radial-gradient(circle at 88% 12%, rgba(31, 122, 140, 0.05), transparent 40%);
+      min-height: 100vh;
+    }
+
+    .page-shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px 20px 32px;
+    }
+
+    /* ============================================================
+       HEADER & PRESETS
+       ============================================================ */
+    .app-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .brand-eyebrow {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--vera);
+      margin-bottom: 4px;
+    }
+
+    .app-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.55rem, 2.8vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      margin: 0;
+      line-height: 1.12;
+      color: var(--ink);
+    }
+
+    .app-subtitle {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 0.96rem;
+      color: var(--ink-muted);
+      margin: 5px 0 0;
+    }
+
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .preset-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-soft);
+      margin-right: 4px;
+    }
+
+    button {
+      font-family: var(--font-sans);
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--ink);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-btn);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+
+    button:hover {
+      background: var(--bg-subtle);
+      border-color: #BBAE97;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button.btn-primary {
+      background: var(--vera);
+      border-color: #16606F;
+      color: #FFFDF8;
+    }
+
+    button.btn-primary:hover {
+      background: #186676;
+    }
+
+    button.btn-preset.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg-page);
+    }
+
+    button.btn-small {
+      padding: 4px 9px;
+      font-size: 0.74rem;
+    }
+
+    /* ============================================================
+       MAIN 2-COLUMN WORKSPACE
+       ============================================================ */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
+      padding: 14px 16px;
+    }
+
+    .card + .card {
+      margin-top: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-family: var(--font-serif);
+      font-size: 1.04rem;
+      font-weight: 700;
+      margin: 0;
+      color: var(--ink);
+    }
+
+    .card-caption {
+      font-size: 0.76rem;
+      color: var(--ink-soft);
+      margin: 0;
+    }
+
+    /* ============================================================
+       LEFT COLUMN: CANVAS, PLAYBACK, OVERLAYS, VERA & PIM
+       ============================================================ */
+    .canvas-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 620px;
+      margin: 0 auto;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #DDE4CF;
+      touch-action: manipulation;
+    }
+
+    #worldCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    .inspector-pill {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      right: 10px;
+      max-width: 440px;
+      background: rgba(255, 253, 248, 0.94);
+      backdrop-filter: blur(4px);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 0.78rem;
+      color: var(--ink);
+      box-shadow: 0 4px 14px rgba(38, 36, 32, 0.14);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 4;
+    }
+
+    .inspector-pill.visible {
+      display: flex;
+    }
+
+    .inspector-close {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 2px 6px;
+      font-size: 1rem;
+      color: var(--ink-soft);
+    }
+
+    .playback-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .playback-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .speed-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .speed-control input[type="range"] {
+      width: 110px;
+      accent-color: var(--vera);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    .overlay-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+
+    .overlay-checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .overlay-checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .overlay-checks input[type="checkbox"] {
+      accent-color: var(--vera);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .legend-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--ink-soft);
+    }
+
+    .legend-swatch {
+      display: inline-block;
+      width: 66px;
+      height: 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(38, 36, 32, 0.15);
+      background: linear-gradient(90deg, #DDE4CF 0%, #EFE4B8 45%, #E59D19 100%);
+    }
+
+    /* Vera & Pim cards */
+    .heroes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 560px) {
+      .heroes-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .hero-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 13px;
+      box-shadow: var(--shadow-card);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-card.vera {
+      border-top: 4px solid var(--vera);
+    }
+
+    .hero-card.pim {
+      border-top: 4px solid var(--pim);
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .hero-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hero-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      color: #FFFDF8;
+      font-weight: 800;
+      font-size: 0.78rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #FFFDF8;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+      flex-shrink: 0;
+    }
+
+    .hero-dot.vera { background: var(--vera); }
+    .hero-dot.pim { background: var(--pim); }
+
+    .hero-name {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 1rem;
+      margin: 0;
+    }
+
+    .hero-badges {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 8px 0 6px;
+      padding: 7px 8px;
+      background: var(--bg-subtle);
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    .hero-stat-label {
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-soft);
+      display: block;
+    }
+
+    .hero-stat-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--ink);
+    }
+
+    .hero-status-line {
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 24px;
+    }
+
+    /* ============================================================
+       RIGHT COLUMN: KPIs, COMMITTEE RULES, CHARTS
+       ============================================================ */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .kpi-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .kpi-label {
+      font-size: 0.67rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-soft);
+    }
+
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+      line-height: 1.15;
+    }
+
+    .kpi-sub {
+      font-size: 0.69rem;
+      color: var(--ink-muted);
+      margin-top: 1px;
+    }
+
+    /* Rule Toggles */
+    .rule-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .rule-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      background: var(--bg-page);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .rule-item.active {
+      background: var(--vera-soft);
+      border-color: #9CC7D0;
+    }
+
+    .rule-item.ban-sight {
+      border-style: dashed;
+      background: #FAF5F2;
+    }
+
+    .rule-item.ban-sight.active {
+      background: var(--danger-soft);
+      border-color: #D8948A;
+      border-style: solid;
+    }
+
+    .rule-item.box-six.active {
+      background: var(--gold-soft);
+      border-color: #DFBE7E;
+    }
+
+    .rule-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .rule-name {
+      font-weight: 700;
+      font-size: 0.86rem;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .rule-desc {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      margin: 3px 0 0;
+    }
+
+    .rule-meta {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--ink-soft);
+      margin-top: 5px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .rule-slider {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+    }
+
+    .rule-slider input[type="range"] {
+      width: 78px;
+      accent-color: var(--vera);
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider-pill {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #CFC4B2;
+      transition: 0.2s;
+      border-radius: 999px;
+    }
+
+    .slider-pill::before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #FFFDF8;
+      transition: 0.2s;
+      border-radius: 50%;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+
+    .switch input:checked + .slider-pill {
+      background-color: var(--vera);
+    }
+
+    .rule-item.ban-sight .switch input:checked + .slider-pill {
+      background-color: var(--danger);
+    }
+
+    .rule-item.box-six .switch input:checked + .slider-pill {
+      background-color: var(--gold);
+    }
+
+    .switch input:checked + .slider-pill::before {
+      transform: translateX(16px);
+    }
+
+    /* Charts */
+    .chart-box {
+      width: 100%;
+      height: 168px;
+      position: relative;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #FFFDF8;
+      overflow: hidden;
+    }
+
+    .chart-box.sparkline {
+      height: 126px;
+    }
+
+    .chart-box canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+      margin-top: 6px;
+    }
+
+    .chart-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .swatch-dash {
+      width: 14px;
+      height: 0;
+      border-top: 2px dashed var(--ink);
+      display: inline-block;
+    }
+
+    /* ============================================================
+       LOWER SECTION: COLLAPSIBLE WORLD PARAMS + FIELD LOG
+       ============================================================ */
+    .lower-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    @media (max-width: 860px) {
+      .lower-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    details.params-card summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-serif);
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--ink);
+      padding: 2px 0;
+      user-select: none;
+    }
+
+    details.params-card summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.params-card summary::after {
+      content: "Expand ▾";
+      font-family: var(--font-sans);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+    }
+
+    details.params-card[open] summary::after {
+      content: "Collapse ▴";
+    }
+
+    .params-body {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 520px) {
+      .params-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .param-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .param-group input[type="range"] {
+      width: 100%;
+      accent-color: var(--vera);
+    }
+
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg-subtle);
+      width: 100%;
+    }
+
+    .segmented button {
+      flex: 1;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+      font-size: 0.75rem;
+      padding: 6px 8px;
+    }
+
+    .segmented button.active {
+      background: var(--vera);
+      color: #FFFDF8;
+    }
+
+    .field-log {
+      max-height: 185px;
+      overflow-y: auto;
+      background: var(--bg-page);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 11px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.5;
+    }
+
+    .log-entry {
+      padding: 3px 0;
+      border-bottom: 1px dotted #E6DCCB;
+      color: var(--ink-muted);
+    }
+
+    .log-entry:last-child {
+      border-bottom: none;
+    }
+
+    .log-day {
+      font-weight: 700;
+      color: var(--vera);
+      margin-right: 4px;
+    }
+
+    .log-entry.important {
+      color: var(--ink);
+    }
+
+    .log-entry.warning .log-day {
+      color: var(--pim);
+    }
+
+    /* Footer */
+    .app-footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--ink-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <!-- ==================== HEADER ==================== -->
+    <header class="app-header">
+      <div>
+        <div class="brand-eyebrow">Claude Calling Orson • Interactive Field Guide</div>
+        <h1 class="app-title">The Committee for Fairness</h1>
+        <p class="app-subtitle">Same Rules. Unequal Outcomes. — A Sugarscape Simulation</p>
+      </div>
+      <div class="preset-bar" aria-label="Simulation Presets">
+        <span class="preset-label">Presets:</span>
+        <button class="btn-preset active" id="presetBaseline" type="button">No Rules (Baseline)</button>
+        <button class="btn-preset" id="presetCommittee" type="button">Committee Package</button>
+        <button class="btn-preset" id="presetBanSight" type="button">If Ban Long Sight Won</button>
+        <button class="btn-preset" id="presetBoxSix" type="button">Box of Six</button>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN 2-COLUMN WORKSPACE ==================== -->
+    <main class="workspace">
+      <!-- LEFT COLUMN: WORLD GRID + PLAYBACK + HERO CARDS -->
+      <section>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">The Sugarscape (40 × 40 Bounded Grid)</h2>
+              <p class="card-caption">Cardinal sight (N/S/E/W only). Click any square to inspect its sugar or occupant.</p>
+            </div>
+            <div class="legend-row" title="Sugar per cell from 0 (valley) to 4 (hill peak)">
+              <span>0</span>
+              <span class="legend-swatch"></span>
+              <span>4 sugar</span>
+            </div>
+          </div>
+
+          <div class="canvas-frame" id="canvasFrame">
+            <canvas id="worldCanvas" aria-label="Sugarscape 40 by 40 grid"></canvas>
+            <div class="inspector-pill" id="inspectorPill" role="status">
+              <span id="inspectorText">Click a cell to inspect.</span>
+              <button class="inspector-close" id="inspectorClose" type="button" aria-label="Close inspector">×</button>
+            </div>
+          </div>
+
+          <div class="playback-bar">
+            <div class="playback-buttons">
+              <button class="btn-primary" id="btnPlayPause" type="button">▶ Play</button>
+              <button id="btnStep" type="button">Step +1 Day</button>
+              <button id="btnReset" type="button">↺ Reset World</button>
+            </div>
+            <div class="speed-control">
+              <label for="speedSlider">Speed:</label>
+              <input id="speedSlider" type="range" min="1" max="30" value="8" />
+              <span class="mono" id="speedValue">8/s</span>
+            </div>
+          </div>
+
+          <div class="overlay-bar">
+            <div class="overlay-checks">
+              <label><input type="checkbox" id="optHalos" checked /> Show sight halos</label>
+              <label><input type="checkbox" id="optLabels" checked /> Show hill labels</label>
+              <label><input type="checkbox" id="optBadges" checked /> Show Vera &amp; Pim badges</label>
+            </div>
+            <span class="card-caption">Two hills: NE &amp; SW • No wrap-around</span>
+          </div>
+        </div>
+
+        <!-- VERA & PIM CARDS -->
+        <div class="heroes-grid">
+          <article class="hero-card vera">
+            <div class="hero-top">
+              <div class="hero-identity">
+                <span class="hero-dot vera">V</span>
+                <div>
+                  <h3 class="hero-name">Vera</h3>
+                </div>
+              </div>
+              <div class="hero-badges">
+                <span class="badge" id="veraVisBadge">Vision 6</span>
+                <span class="badge">Metab 1</span>
+              </div>
+            </div>
+            <div class="hero-stats">
+              <div><span class="hero-stat-label">Sugar</span><span class="hero-stat-val" id="veraSugar">15.0</span></div>
+              <div><span class="hero-stat-label">Age</span><span class="hero-stat-val" id="veraAge">0</span></div>
+              <div><span class="hero-stat-label">To Hill</span><span class="hero-stat-val" id="veraDist">—</span></div>
+            </div>
+            <div class="hero-status-line">
+              <span id="veraStatus">Alive — starting out</span>
+              <button class="btn-small" id="btnRespawnVera" type="button" style="display:none;">Respawn Vera</button>
+            </div>
+          </article>
+
+          <article class="hero-card pim">
+            <div class="hero-top">
+              <div class="hero-identity">
+                <span class="hero-dot pim">P</span>
+                <div>
+                  <h3 class="hero-name">Pim</h3>
+                </div>
+              </div>
+              <div class="hero-badges">
+                <span class="badge">Vision 1</span>
+                <span class="badge">Metab 4</span>
+              </div>
+            </div>
+            <div class="hero-stats">
+              <div><span class="hero-stat-label">Sugar</span><span class="hero-stat-val" id="pimSugar">15.0</span></div>
+              <div><span class="hero-stat-label">Age</span><span class="hero-stat-val" id="pimAge">0</span></div>
+              <div><span class="hero-stat-label">To Hill</span><span class="hero-stat-val" id="pimDist">—</span></div>
+            </div>
+            <div class="hero-status-line">
+              <span id="pimStatus">Alive — starting out</span>
+              <button class="btn-small" id="btnRespawnPim" type="button" style="display:none;">Respawn Pim</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: KPIs, COMMITTEE RULES, CHARTS -->
+      <section>
+        <!-- KPI SUMMARY -->
+        <div class="card">
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-label">Day (Tick)</div>
+              <div class="kpi-val" id="kpiDay">0</div>
+              <div class="kpi-sub" id="kpiState">Paused</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Living</div>
+              <div class="kpi-val" id="kpiLiving">140</div>
+              <div class="kpi-sub" id="kpiOldAge">0 old-age deaths</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Starvations</div>
+              <div class="kpi-val" id="kpiStarved">0</div>
+              <div class="kpi-sub">Cumulative</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Gini Index</div>
+              <div class="kpi-val" id="kpiGini">0.00</div>
+              <div class="kpi-sub">0 = equal, 1 = skewed</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Avg Sugar</div>
+              <div class="kpi-val" id="kpiAvg">15.0</div>
+              <div class="kpi-sub" id="kpiTotalHarvest">0 harvested</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">Top 10% Share</div>
+              <div class="kpi-val" id="kpiTop10">10%</div>
+              <div class="kpi-sub">Of stored sugar</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- COMMITTEE FOR FAIRNESS RULES -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Committee for Fairness Rules</h2>
+              <p class="card-caption">Toggle rules live mid-run or before starting.</p>
+            </div>
+          </div>
+
+          <div class="rule-list">
+            <!-- 1. Tax & Redistribute -->
+            <div class="rule-item" id="ruleCardTax">
+              <div class="rule-top">
+                <div>
+                  <label class="rule-name" for="toggleTax">1. Tax &amp; Redistribute</label>
+                  <p class="rule-desc">Skim sugar above threshold 25 each tick and share equally among agents under 15 (or poorest 25%).</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggleTax" />
+                  <span class="slider-pill"></span>
+                </label>
+              </div>
+              <div class="rule-meta">
+                <span class="rule-slider">
+                  Rate: <input type="range" id="taxRateSlider" min="5" max="25" step="1" value="10" />
+                  <strong class="mono" id="taxRateVal">10%</strong>
+                </span>
+                <span id="taxStat">Last: 0 • Total: 0</span>
+              </div>
+            </div>
+
+            <!-- 2. Share the Good Squares -->
+            <div class="rule-item" id="ruleCardShare">
+              <div class="rule-top">
+                <div>
+                  <label class="rule-name" for="toggleShare">2. Share the Good Squares</label>
+                  <p class="rule-desc">Rotation on rich cells (capacity ≥ 3). After staying max ticks, step off to let others eat.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggleShare" />
+                  <span class="slider-pill"></span>
+                </label>
+              </div>
+              <div class="rule-meta">
+                <span class="rule-slider">
+                  Max stay: <input type="range" id="maxStaySlider" min="1" max="5" step="1" value="2" />
+                  <strong class="mono" id="maxStayVal">2d</strong>
+                </span>
+                <span id="shareStat">Rotations: 0</span>
+              </div>
+            </div>
+
+            <!-- 3. Redistribute Inheritance -->
+            <div class="rule-item" id="ruleCardInherit">
+              <div class="rule-top">
+                <div>
+                  <label class="rule-name" for="toggleInherit">3. Redistribute Inheritance</label>
+                  <p class="rule-desc">OFF: direct descent to replacement. ON: split estate among all living young (age ≤ 10).</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggleInherit" />
+                  <span class="slider-pill"></span>
+                </label>
+              </div>
+              <div class="rule-meta">
+                <span>Mode: <strong id="inheritMode">Direct descent</strong></span>
+                <span id="inheritStat">Estates shared: 0</span>
+              </div>
+            </div>
+
+            <!-- 4. Ban Long Sight -->
+            <div class="rule-item ban-sight" id="ruleCardBanSight">
+              <div class="rule-top">
+                <div>
+                  <label class="rule-name" for="toggleBanSight">4. Ban Long Sight <span class="badge" style="color:var(--danger);">rejected • 3 votes</span></label>
+                  <p class="rule-desc">Caps everyone’s effective vision at 1 square (even Vera). Watch what happens to starvation and total sugar.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggleBanSight" />
+                  <span class="slider-pill"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 5. Box of Six -->
+            <div class="rule-item box-six" id="ruleCardBoxSix">
+              <div class="rule-top">
+                <div>
+                  <label class="rule-name" for="toggleBoxSix">5. Box of Six <span class="badge" style="color:#8F600B;">quiet foresight</span></label>
+                  <p class="rule-desc">Agents with ≥ 30 sugar spot neighbours within distance 3 running low (≤ 8) and quietly leave up to 6 sugar.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggleBoxSix" />
+                  <span class="slider-pill"></span>
+                </label>
+              </div>
+              <div class="rule-meta">
+                <span>Never drops giver below 20</span>
+                <span id="boxSixStat">Quiet assists: 0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SORTED SUGAR BAR CHART -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">A pattern without a villain</h2>
+              <p class="card-caption">Living agents sorted poorest (left) → richest (right)</p>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-small" id="btnPinBaseline" type="button">Pin Baseline Curve</button>
+              <button class="btn-small" id="btnClearPin" type="button" style="display:none;">Clear</button>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="sortedChart" aria-label="Sorted sugar distribution bar chart"></canvas>
+          </div>
+          <div class="chart-legend">
+            <span class="chart-legend-item"><span class="swatch-dot" style="background:#7B9AA6;"></span> Regular agents</span>
+            <span class="chart-legend-item"><span class="swatch-dot" style="background:var(--vera);"></span> Vera (V)</span>
+            <span class="chart-legend-item"><span class="swatch-dot" style="background:var(--pim);"></span> Pim (P)</span>
+            <span class="chart-legend-item"><span class="swatch-dash"></span> Pinned baseline</span>
+          </div>
+        </div>
+
+        <!-- HISTORY SPARKLINE -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Inequality &amp; Starvation Over Time</h2>
+              <p class="card-caption">Last 200 days • Vertical ticks mark rule changes</p>
+            </div>
+          </div>
+          <div class="chart-box sparkline">
+            <canvas id="historyChart" aria-label="Gini coefficient and starvation history chart"></canvas>
+          </div>
+          <div class="chart-legend">
+            <span class="chart-legend-item"><span class="swatch-dot" style="background:var(--vera);"></span> Gini (left 0–1)</span>
+            <span class="chart-legend-item"><span class="swatch-dot" style="background:var(--pim);"></span> Cumulative starvations (right)</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== LOWER SECTION: WORLD PARAMS & FIELD LOG ==================== -->
+    <section class="lower-grid">
+      <div class="card">
+        <details class="params-card">
+          <summary>World Parameters</summary>
+          <div class="params-body">
+            <div class="param-group">
+              <label for="popSlider"><span>Agents (on Reset)</span><strong class="mono" id="popVal">140</strong></label>
+              <input id="popSlider" type="range" min="50" max="300" step="10" value="140" />
+            </div>
+            <div class="param-group">
+              <label for="regrowSlider"><span>Regrowth Rate / Day</span><strong class="mono" id="regrowVal">1</strong></label>
+              <input id="regrowSlider" type="range" min="1" max="4" step="1" value="1" />
+            </div>
+            <div class="param-group" style="grid-column: 1 / -1;">
+              <label><span>Starting Stored Sugar (on Reset)</span></label>
+              <div class="segmented" role="group" aria-label="Starting sugar mode">
+                <button type="button" id="startEqualBtn" class="active">Equal (15 each)</button>
+                <button type="button" id="startRandomBtn">Random (5–25)</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:7px;">
+          <h2 class="card-title" style="font-size:0.98rem;">Field Log</h2>
+          <span class="card-caption">Claude calling Orson • Recent dispatches</span>
+        </div>
+        <div class="field-log" id="fieldLog" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <span>Inspired by <em>Sugarscape</em> (Joshua M. Epstein &amp; Robert Axtell, <em>Growing Artificial Societies</em>, 1996) and <em>Claude Calling Orson: The Committee for Fairness</em>.</span>
+      <span>A story about emergence, not proof that inequality is inevitable — outcomes depend on model assumptions and rules.</span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ============================================================
+         CONSTANTS & STATE
+         ============================================================ */
+      const GRID_SIZE = 40;
+      const NE_HILL = { x: 30, y: 9 };
+      const SW_HILL = { x: 9, y: 30 };
+      const MAX_HISTORY = 200;
+      const MAX_LOG = 32;
+
+      const COLORS = {
+        vera: '#1F7A8C',
+        pim: '#E06D2B',
+        regular: '#3E555E',
+        richStroke: 'rgba(38, 36, 32, 0.25)',
+        ink: '#262420'
+      };
+
+      // Precomputed warm sage -> straw -> honey gold cell colors (0..4)
+      const CELL_PALETTE = [
+        '#DDE4CF', // 0: valley sage
+        '#E7E5C4', // 1: dry grass
+        '#EFE4B8', // 2: pale straw
+        '#ECB95E', // 3: warm amber
+        '#E59D19'  // 4: rich honey gold
+      ];
+
+      const sim = {
+        day: 0,
+        running: false,
+        speed: 8, // ticks per second
+        regrowRate: 1,
+        targetPop: 140,
+        startSugarMode: 'equal', // 'equal' | 'random'
+
+        // Committee rules
+        rules: {
+          tax: false,
+          taxRate: 10,
+          taxThreshold: 25,
+          share: false,
+          maxStay: 2,
+          inherit: false,
+          banSight: false,
+          boxSix: false
+        },
+
+        // Overlays
+        overlays: {
+          halos: true,
+          labels: true,
+          badges: true
+        },
+
+        // World arrays
+        capacity: new Uint8Array(GRID_SIZE * GRID_SIZE),
+        sugar: new Float32Array(GRID_SIZE * GRID_SIZE),
+        occupant: new Int32Array(GRID_SIZE * GRID_SIZE), // agent.id or -1
+
+        agents: [],
+        nextId: 1,
+        veraId: null,
+        pimId: null,
+        veraFate: null, // { cause, day }
+        pimFate: null,
+
+        // Telemetry
+        starvationDeaths: 0,
+        oldAgeDeaths: 0,
+        totalHarvested: 0,
+        taxLast: 0,
+        taxTotal: 0,
+        rotationsTotal: 0,
+        estatesShared: 0,
+        quietAssists: 0,
+        history: [], // { day, gini, starved }
+        ruleMarkers: [], // { day, label }
+        pinnedBaseline: null, // sorted array of numbers
+        pinnedDay: null,
+
+        // Inspection
+        selectedCell: null, // { x, y }
+        logEntries: []
+      };
+
+      /* ============================================================
+         DOM REFERENCES
+         ============================================================ */
+      const el = {
+        worldCanvas: document.getElementById('worldCanvas'),
+        sortedChart: document.getElementById('sortedChart'),
+        historyChart: document.getElementById('historyChart'),
+        canvasFrame: document.getElementById('canvasFrame'),
+
+        inspectorPill: document.getElementById('inspectorPill'),
+        inspectorText: document.getElementById('inspectorText'),
+        inspectorClose: document.getElementById('inspectorClose'),
+
+        btnPlayPause: document.getElementById('btnPlayPause'),
+        btnStep: document.getElementById('btnStep'),
+        btnReset: document.getElementById('btnReset'),
+        speedSlider: document.getElementById('speedSlider'),
+        speedValue: document.getElementById('speedValue'),
+
+        optHalos: document.getElementById('optHalos'),
+        optLabels: document.getElementById('optLabels'),
+        optBadges: document.getElementById('optBadges'),
+
+        presetBaseline: document.getElementById('presetBaseline'),
+        presetCommittee: document.getElementById('presetCommittee'),
+        presetBanSight: document.getElementById('presetBanSight'),
+        presetBoxSix: document.getElementById('presetBoxSix'),
+
+        toggleTax: document.getElementById('toggleTax'),
+        taxRateSlider: document.getElementById('taxRateSlider'),
+        taxRateVal: document.getElementById('taxRateVal'),
+        taxStat: document.getElementById('taxStat'),
+        ruleCardTax: document.getElementById('ruleCardTax'),
+
+        toggleShare: document.getElementById('toggleShare'),
+        maxStaySlider: document.getElementById('maxStaySlider'),
+        maxStayVal: document.getElementById('maxStayVal'),
+        shareStat: document.getElementById('shareStat'),
+        ruleCardShare: document.getElementById('ruleCardShare'),
+
+        toggleInherit: document.getElementById('toggleInherit'),
+        inheritMode: document.getElementById('inheritMode'),
+        inheritStat: document.getElementById('inheritStat'),
+        ruleCardInherit: document.getElementById('ruleCardInherit'),
+
+        toggleBanSight: document.getElementById('toggleBanSight'),
+        ruleCardBanSight: document.getElementById('ruleCardBanSight'),
+
+        toggleBoxSix: document.getElementById('toggleBoxSix'),
+        boxSixStat: document.getElementById('boxSixStat'),
+        ruleCardBoxSix: document.getElementById('ruleCardBoxSix'),
+
+        btnPinBaseline: document.getElementById('btnPinBaseline'),
+        btnClearPin: document.getElementById('btnClearPin'),
+
+        popSlider: document.getElementById('popSlider'),
+        popVal: document.getElementById('popVal'),
+        regrowSlider: document.getElementById('regrowSlider'),
+        regrowVal: document.getElementById('regrowVal'),
+        startEqualBtn: document.getElementById('startEqualBtn'),
+        startRandomBtn: document.getElementById('startRandomBtn'),
+
+        kpiDay: document.getElementById('kpiDay'),
+        kpiState: document.getElementById('kpiState'),
+        kpiLiving: document.getElementById('kpiLiving'),
+        kpiOldAge: document.getElementById('kpiOldAge'),
+        kpiStarved: document.getElementById('kpiStarved'),
+        kpiGini: document.getElementById('kpiGini'),
+        kpiAvg: document.getElementById('kpiAvg'),
+        kpiTotalHarvest: document.getElementById('kpiTotalHarvest'),
+        kpiTop10: document.getElementById('kpiTop10'),
+
+        veraVisBadge: document.getElementById('veraVisBadge'),
+        veraSugar: document.getElementById('veraSugar'),
+        veraAge: document.getElementById('veraAge'),
+        veraDist: document.getElementById('veraDist'),
+        veraStatus: document.getElementById('veraStatus'),
+        btnRespawnVera: document.getElementById('btnRespawnVera'),
+
+        pimSugar: document.getElementById('pimSugar'),
+        pimAge: document.getElementById('pimAge'),
+        pimDist: document.getElementById('pimDist'),
+        pimStatus: document.getElementById('pimStatus'),
+        btnRespawnPim: document.getElementById('btnRespawnPim'),
+
+        fieldLog: document.getElementById('fieldLog')
+      };
+
+      const worldCtx = el.worldCanvas.getContext('2d');
+      const sortedCtx = el.sortedChart.getContext('2d');
+      const historyCtx = el.historyChart.getContext('2d');
+
+      /* ============================================================
+         HELPERS
+         ============================================================ */
+      const idx = (x, y) => y * GRID_SIZE + x;
+      const inBounds = (x, y) => x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE;
+      const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      function distToNearestPeak(x, y) {
+        const dNE = Math.abs(x - NE_HILL.x) + Math.abs(y - NE_HILL.y);
+        const dSW = Math.abs(x - SW_HILL.x) + Math.abs(y - SW_HILL.y);
+        return Math.min(dNE, dSW);
+      }
+
+      function nearestHillName(x, y) {
+        const dNE = Math.abs(x - NE_HILL.x) + Math.abs(y - NE_HILL.y);
+        const dSW = Math.abs(x - SW_HILL.x) + Math.abs(y - SW_HILL.y);
+        return dNE <= dSW ? 'NE hill' : 'SW hill';
+      }
+
+      function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        return arr;
+      }
+
+      function addLog(text, type = '') {
+        sim.logEntries.unshift({ day: sim.day, text, type });
+        if (sim.logEntries.length > MAX_LOG) sim.logEntries.pop();
+        renderLog();
+      }
+
+      function renderLog() {
+        const frag = document.createDocumentFragment();
+        for (const entry of sim.logEntries) {
+          const div = document.createElement('div');
+          div.className = 'log-entry' + (entry.type ? ' ' + entry.type : '');
+          const daySpan = document.createElement('span');
+          daySpan.className = 'log-day';
+          daySpan.textContent = `Day ${entry.day}:`;
+          div.appendChild(daySpan);
+          div.appendChild(document.createTextNode(' ' + entry.text));
+          frag.appendChild(div);
+        }
+        el.fieldLog.innerHTML = '';
+        el.fieldLog.appendChild(frag);
+      }
+
+      function getAgentById(id) {
+        if (id == null || id < 0) return null;
+        return sim.agents.find(a => a.id === id) || null;
+      }
+
+      /* ============================================================
+         WORLD & AGENT INITIALIZATION
+         ============================================================ */
+      function buildLandscape() {
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const dNE = Math.hypot(x - NE_HILL.x, y - NE_HILL.y);
+            const dSW = Math.hypot(x - SW_HILL.x, y - SW_HILL.y);
+            const d = Math.min(dNE, dSW);
+            let cap = 0;
+            if (d <= 3.6) cap = 4;
+            else if (d <= 7.2) cap = 3;
+            else if (d <= 11.2) cap = 2;
+            else if (d <= 15.2) cap = 1;
+            const i = idx(x, y);
+            sim.capacity[i] = cap;
+            sim.sugar[i] = cap;
+            sim.occupant[i] = -1;
+          }
+        }
+      }
+
+      function findEmptyCell(filterFn = null) {
+        const candidates = [];
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const i = idx(x, y);
+            if (sim.occupant[i] === -1) {
+              if (!filterFn || filterFn(x, y, sim.capacity[i])) {
+                candidates.push({ x, y });
+              }
+            }
+          }
+        }
+        if (candidates.length === 0) return null;
+        return candidates[randInt(0, candidates.length - 1)];
+      }
+
+      function createAgent({ x, y, vision, metabolism, sugar, age, maxAge, hero = null }) {
+        const agent = {
+          id: sim.nextId++,
+          x,
+          y,
+          vision,
+          metabolism,
+          sugar,
+          age,
+          maxAge,
+          hero, // 'vera' | 'pim' | null
+          richStreak: sim.capacity[idx(x, y)] >= 3 ? 1 : 0,
+          assistedRecently: 0
+        };
+        sim.occupant[idx(x, y)] = agent.id;
+        sim.agents.push(agent);
+        return agent;
+      }
+
+      function spawnHero(which) {
+        // Place fairly on moderate non-peak cells (capacity 1 or 2)
+        const cell = findEmptyCell((x, y, cap) => cap >= 1 && cap <= 2) || findEmptyCell();
+        if (!cell) return null;
+        const isVera = which === 'vera';
+        const agent = createAgent({
+          x: cell.x,
+          y: cell.y,
+          vision: isVera ? 6 : 1,
+          metabolism: isVera ? 1 : 4,
+          sugar: 15,
+          age: 0,
+          maxAge: 100,
+          hero: which
+        });
+        if (isVera) {
+          sim.veraId = agent.id;
+          sim.veraFate = null;
+        } else {
+          sim.pimId = agent.id;
+          sim.pimFate = null;
+        }
+        return agent;
+      }
+
+      function resetWorld() {
+        sim.day = 0;
+        sim.agents = [];
+        sim.nextId = 1;
+        sim.veraId = null;
+        sim.pimId = null;
+        sim.veraFate = null;
+        sim.pimFate = null;
+        sim.starvationDeaths = 0;
+        sim.oldAgeDeaths = 0;
+        sim.totalHarvested = 0;
+        sim.taxLast = 0;
+        sim.taxTotal = 0;
+        sim.rotationsTotal = 0;
+        sim.estatesShared = 0;
+        sim.quietAssists = 0;
+        sim.history = [];
+        sim.ruleMarkers = [];
+        sim.logEntries = [];
+        sim.selectedCell = null;
+        el.inspectorPill.classList.remove('visible');
+
+        buildLandscape();
+
+        // Spawn named heroes first on fair moderate cells
+        spawnHero('vera');
+        spawnHero('pim');
+
+        const remaining = Math.max(0, sim.targetPop - 2);
+        for (let i = 0; i < remaining; i++) {
+          const cell = findEmptyCell();
+          if (!cell) break;
+          const startSugar = sim.startSugarMode === 'equal' ? 15 : randInt(5, 25);
+          createAgent({
+            x: cell.x,
+            y: cell.y,
+            vision: randInt(1, 6),
+            metabolism: randInt(1, 4),
+            sugar: startSugar,
+            age: randInt(0, 20),
+            maxAge: randInt(60, 100),
+            hero: null
+          });
+        }
+
+        recordHistory();
+        const startLabel = sim.startSugarMode === 'equal'
+          ? 'identical piles of 15'
+          : 'random piles between 5 and 25';
+        addLog(`${sim.agents.length} creatures set down with ${startLabel}. Vera and Pim are present.`, 'important');
+        updateUI();
+        renderAll();
+      }
+
+      /* ============================================================
+         SIMULATION STEP (Pure JS, Shuffled Agent Order)
+         ============================================================ */
+      function effectiveVision(agent) {
+        return sim.rules.banSight ? 1 : agent.vision;
+      }
+
+      function computeGini(values) {
+        const n = values.length;
+        if (n === 0) return 0;
+        let sum = 0;
+        for (let i = 0; i < n; i++) sum += values[i];
+        if (sum <= 0) return 0;
+        let weighted = 0;
+        for (let i = 0; i < n; i++) {
+          weighted += (2 * (i + 1) - n - 1) * values[i];
+        }
+        return clamp(weighted / (n * sum), 0, 1);
+      }
+
+      function recordHistory() {
+        const sorted = sim.agents.map(a => Math.max(0, a.sugar)).sort((a, b) => a - b);
+        const gini = computeGini(sorted);
+        sim.history.push({ day: sim.day, gini, starved: sim.starvationDeaths });
+        if (sim.history.length > MAX_HISTORY) {
+          sim.history.shift();
+        }
+        // Prune old rule markers
+        if (sim.history.length > 0) {
+          const minDay = sim.history[0].day;
+          sim.ruleMarkers = sim.ruleMarkers.filter(m => m.day >= minDay);
+        }
+      }
+
+      function spawnReplacement(deadAgent, estateSugar) {
+        // Place near parent if direct descent, otherwise random empty cell
+        let spot = null;
+        if (!sim.rules.inherit) {
+          for (let tries = 0; tries < 12; tries++) {
+            const nx = clamp(deadAgent.x + randInt(-3, 3), 0, GRID_SIZE - 1);
+            const ny = clamp(deadAgent.y + randInt(-3, 3), 0, GRID_SIZE - 1);
+            if (sim.occupant[idx(nx, ny)] === -1) {
+              spot = { x: nx, y: ny };
+              break;
+            }
+          }
+        }
+        if (!spot) spot = findEmptyCell();
+        if (!spot) return;
+
+        let initialSugar = randInt(5, 15);
+        if (estateSugar > 0 && !sim.rules.inherit) {
+          initialSugar = Math.max(initialSugar, estateSugar);
+        }
+
+        createAgent({
+          x: spot.x,
+          y: spot.y,
+          vision: randInt(1, 6),
+          metabolism: randInt(1, 4),
+          sugar: initialSugar,
+          age: 0,
+          maxAge: randInt(60, 100),
+          hero: null
+        });
+      }
+
+      function stepSimulation() {
+        sim.day += 1;
+        sim.taxLast = 0;
+
+        // Snapshot living agent IDs in shuffled order
+        const order = shuffle(sim.agents.map(a => a.id));
+        const dirs = [
+          { dx: 0, dy: -1 },
+          { dx: 0, dy: 1 },
+          { dx: 1, dy: 0 },
+          { dx: -1, dy: 0 }
+        ];
+
+        const newbornsQueue = []; // { deadAgent, estate }
+        let veraLoggedAssist = false;
+
+        for (const id of order) {
+          const agent = getAgentById(id);
+          if (!agent) continue;
+
+          if (agent.assistedRecently > 0) agent.assistedRecently -= 1;
+
+          // Rule 2: Share the Good Squares check
+          const curIdx = idx(agent.x, agent.y);
+          const curCap = sim.capacity[curIdx];
+          const mustRotate = sim.rules.share && curCap >= 3 && agent.richStreak >= sim.rules.maxStay;
+
+          const vis = effectiveVision(agent);
+          const candidates = [];
+
+          // Current square is always a candidate unless forced to rotate off rich cell
+          if (!mustRotate) {
+            candidates.push({ x: agent.x, y: agent.y, dist: 0, sugar: sim.sugar[curIdx], cap: curCap });
+          }
+
+          for (const d of dirs) {
+            for (let step = 1; step <= vis; step++) {
+              const nx = agent.x + d.dx * step;
+              const ny = agent.y + d.dy * step;
+              if (!inBounds(nx, ny)) break;
+              const ni = idx(nx, ny);
+              if (sim.occupant[ni] === -1) {
+                const cap = sim.capacity[ni];
+                if (mustRotate && cap >= 3) continue;
+                candidates.push({ x: nx, y: ny, dist: step, sugar: sim.sugar[ni], cap });
+              }
+            }
+          }
+
+          let chosen = null;
+          if (candidates.length > 0) {
+            candidates.sort((a, b) => {
+              if (b.sugar !== a.sugar) return b.sugar - a.sugar;
+              if (a.dist !== b.dist) return a.dist - b.dist;
+              return Math.random() - 0.5;
+            });
+            chosen = candidates[0];
+          } else if (mustRotate) {
+            // Fallback: step off onto any adjacent non-rich cell if possible
+            for (const d of dirs) {
+              const nx = agent.x + d.dx;
+              const ny = agent.y + d.dy;
+              if (inBounds(nx, ny)) {
+                const ni = idx(nx, ny);
+                if (sim.occupant[ni] === -1 && sim.capacity[ni] < 3) {
+                  chosen = { x: nx, y: ny, dist: 1, sugar: sim.sugar[ni], cap: sim.capacity[ni] };
+                  break;
+                }
+              }
+            }
+          }
+
+          // 1. Move
+          if (chosen && (chosen.x !== agent.x || chosen.y !== agent.y)) {
+            if (mustRotate && chosen.cap < 3) {
+              sim.rotationsTotal += 1;
+            }
+            sim.occupant[curIdx] = -1;
+            agent.x = chosen.x;
+            agent.y = chosen.y;
+            sim.occupant[idx(agent.x, agent.y)] = agent.id;
+          }
+
+          // Update rich-cell consecutive stay streak
+          const newIdx = idx(agent.x, agent.y);
+          if (sim.capacity[newIdx] >= 3) {
+            agent.richStreak += 1;
+          } else {
+            agent.richStreak = 0;
+          }
+
+          // 2. Harvest all sugar on occupied square
+          const harvested = sim.sugar[newIdx];
+          if (harvested > 0) {
+            agent.sugar += harvested;
+            sim.sugar[newIdx] = 0;
+            sim.totalHarvested += harvested;
+          }
+
+          // 3. Rule 5: Box of Six (quiet foresight)
+          if (sim.rules.boxSix && agent.sugar >= 30) {
+            let neediest = null;
+            for (const other of sim.agents) {
+              if (other.id === agent.id || other.sugar > 8) continue;
+              const dist = Math.abs(other.x - agent.x) + Math.abs(other.y - agent.y);
+              if (dist <= 3) {
+                if (!neediest || other.sugar < neediest.sugar) {
+                  neediest = other;
+                }
+              }
+            }
+            if (neediest) {
+              const gift = Math.min(6, agent.sugar - 20);
+              if (gift > 0) {
+                agent.sugar -= gift;
+                neediest.sugar += gift;
+                sim.quietAssists += 1;
+                agent.assistedRecently = 3;
+                if (agent.hero === 'vera' && !veraLoggedAssist && Math.random() < 0.35) {
+                  addLog('Vera spotted leaving a quiet box of six.', 'important');
+                  veraLoggedAssist = true;
+                }
+              }
+            }
+          }
+
+          // 4. Pay metabolism
+          agent.sugar -= agent.metabolism;
+          agent.age += 1;
+
+          // 5. Check death
+          if (agent.sugar <= 0) {
+            sim.starvationDeaths += 1;
+            sim.occupant[newIdx] = -1;
+            sim.agents = sim.agents.filter(a => a.id !== agent.id);
+            if (agent.hero === 'vera') {
+              sim.veraId = null;
+              sim.veraFate = { cause: 'Starved', day: sim.day };
+              addLog(`Vera ran out of sugar. Still no villain found.`, 'warning');
+            } else if (agent.hero === 'pim') {
+              sim.pimId = null;
+              sim.pimFate = { cause: 'Starved', day: sim.day };
+              addLog(`Pim ran out of sugar. Still no villain found.`, 'warning');
+            }
+            newbornsQueue.push({ deadAgent: agent, estate: 0 });
+          } else if (agent.age >= agent.maxAge) {
+            sim.oldAgeDeaths += 1;
+            const estate = Math.max(0, agent.sugar);
+            sim.occupant[newIdx] = -1;
+            sim.agents = sim.agents.filter(a => a.id !== agent.id);
+            if (agent.hero === 'vera') {
+              sim.veraId = null;
+              sim.veraFate = { cause: 'Old age', day: sim.day };
+              addLog(`Vera died of old age, leaving ${estate.toFixed(1)} sugar behind.`, 'important');
+            } else if (agent.hero === 'pim') {
+              sim.pimId = null;
+              sim.pimFate = { cause: 'Old age', day: sim.day };
+              addLog(`Pim died of old age, leaving ${estate.toFixed(1)} sugar behind.`, 'important');
+            }
+            newbornsQueue.push({ deadAgent: agent, estate });
+          }
+        }
+
+        // Rule 3: Inheritance handling for old-age estates
+        let sharedPool = 0;
+        for (const item of newbornsQueue) {
+          if (item.estate > 0 && sim.rules.inherit) {
+            sharedPool += item.estate;
+            sim.estatesShared += 1;
+            spawnReplacement(item.deadAgent, 0);
+          } else {
+            spawnReplacement(item.deadAgent, item.estate);
+          }
+        }
+
+        if (sharedPool > 0 && sim.agents.length > 0) {
+          let recipients = sim.agents.filter(a => a.age <= 10);
+          if (recipients.length === 0) {
+            const sortedByWealth = [...sim.agents].sort((a, b) => a.sugar - b.sugar);
+            recipients = sortedByWealth.slice(0, Math.max(1, Math.floor(sortedByWealth.length * 0.2)));
+          }
+          const share = sharedPool / recipients.length;
+          for (const r of recipients) r.sugar += share;
+        }
+
+        // Rule 1: Tax & Redistribute
+        if (sim.rules.tax && sim.agents.length > 0) {
+          const rate = sim.rules.taxRate / 100;
+          const threshold = sim.rules.taxThreshold;
+          let pool = 0;
+          for (const a of sim.agents) {
+            if (a.sugar > threshold) {
+              const levy = (a.sugar - threshold) * rate;
+              a.sugar -= levy;
+              pool += levy;
+            }
+          }
+          if (pool > 0) {
+            let recipients = sim.agents.filter(a => a.sugar < 15);
+            if (recipients.length === 0) {
+              const sortedByWealth = [...sim.agents].sort((a, b) => a.sugar - b.sugar);
+              recipients = sortedByWealth.slice(0, Math.max(1, Math.floor(sortedByWealth.length * 0.25)));
+            }
+            const share = pool / recipients.length;
+            for (const r of recipients) r.sugar += share;
+            sim.taxLast = pool;
+            sim.taxTotal += pool;
+          }
+        }
+
+        // 6. Regrow all cells
+        const r = sim.regrowRate;
+        for (let i = 0; i < sim.sugar.length; i++) {
+          if (sim.sugar[i] < sim.capacity[i]) {
+            sim.sugar[i] = Math.min(sim.capacity[i], sim.sugar[i] + r);
+          }
+        }
+
+        recordHistory();
+
+        if (sim.day === 100) {
+          addLog('Day 100 reached. The Committee is still arguing about the curve.');
+        } else if (sim.day === 250) {
+          addLog('A quarter-thousand days in, and nobody has found a culprit yet.');
+        }
+      }
+
+      /* ============================================================
+         HIDPI CANVAS SIZING & RENDERING
+         ============================================================ */
+      function fitCanvas(canvas, ctx) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { width: rect.width, height: rect.height };
+      }
+
+      function renderWorld() {
+        const { width, height } = fitCanvas(el.worldCanvas, worldCtx);
+        const cellW = width / GRID_SIZE;
+        const cellH = height / GRID_SIZE;
+
+        // 1. Draw cells
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const val = Math.round(sim.sugar[idx(x, y)]);
+            worldCtx.fillStyle = CELL_PALETTE[clamp(val, 0, 4)];
+            worldCtx.fillRect(x * cellW, y * cellH, cellW + 0.35, cellH + 0.35);
+          }
+        }
+
+        // Subtle grid lines
+        worldCtx.strokeStyle = 'rgba(38, 36, 32, 0.055)';
+        worldCtx.lineWidth = 0.5;
+        worldCtx.beginPath();
+        for (let i = 1; i < GRID_SIZE; i++) {
+          const px = i * cellW;
+          const py = i * cellH;
+          worldCtx.moveTo(px, 0);
+          worldCtx.lineTo(px, height);
+          worldCtx.moveTo(0, py);
+          worldCtx.lineTo(width, py);
+        }
+        worldCtx.stroke();
+
+        // 2. Selected cell highlight + sight crosshairs
+        const drawHalo = (agent, color) => {
+          const vis = effectiveVision(agent);
+          const cx = agent.x * cellW;
+          const cy = agent.y * cellH;
+          worldCtx.save();
+          worldCtx.fillStyle = color;
+          worldCtx.globalAlpha = 0.16;
+          // North
+          const nSteps = Math.min(vis, agent.y);
+          if (nSteps > 0) worldCtx.fillRect(cx, cy - nSteps * cellH, cellW, nSteps * cellH);
+          // South
+          const sSteps = Math.min(vis, GRID_SIZE - 1 - agent.y);
+          if (sSteps > 0) worldCtx.fillRect(cx, cy + cellH, cellW, sSteps * cellH);
+          // West
+          const wSteps = Math.min(vis, agent.x);
+          if (wSteps > 0) worldCtx.fillRect(cx - wSteps * cellW, cy, wSteps * cellW, cellH);
+          // East
+          const eSteps = Math.min(vis, GRID_SIZE - 1 - agent.x);
+          if (eSteps > 0) worldCtx.fillRect(cx + cellW, cy, eSteps * cellW, cellH);
+          worldCtx.restore();
+        };
+
+        if (sim.overlays.halos) {
+          const vera = getAgentById(sim.veraId);
+          const pim = getAgentById(sim.pimId);
+          if (vera) drawHalo(vera, COLORS.vera);
+          if (pim) drawHalo(pim, COLORS.pim);
+        }
+
+        if (sim.selectedCell) {
+          const { x, y } = sim.selectedCell;
+          const occ = getAgentById(sim.occupant[idx(x, y)]);
+          if (occ && !occ.hero) {
+            drawHalo(occ, '#262420');
+          }
+          worldCtx.strokeStyle = '#262420';
+          worldCtx.lineWidth = 2;
+          worldCtx.strokeRect(x * cellW + 1, y * cellH + 1, cellW - 2, cellH - 2);
+        }
+
+        // 3. Draw optional hill labels & compass
+        if (sim.overlays.labels) {
+          worldCtx.save();
+          worldCtx.font = `700 ${Math.max(10, Math.round(cellW * 0.92))}px Georgia, serif`;
+          worldCtx.textAlign = 'center';
+          worldCtx.textBaseline = 'middle';
+          worldCtx.fillStyle = 'rgba(38, 36, 32, 0.58)';
+          worldCtx.fillText('NE Hill', (NE_HILL.x + 0.5) * cellW, (NE_HILL.y - 4.4) * cellH);
+          worldCtx.fillText('SW Hill', (SW_HILL.x + 0.5) * cellW, (SW_HILL.y + 5.1) * cellH);
+
+          // Small compass N indicator top-left
+          const cx = 22;
+          const cy = 24;
+          worldCtx.fillStyle = 'rgba(255, 253, 248, 0.8)';
+          worldCtx.beginPath();
+          worldCtx.arc(cx, cy, 13, 0, Math.PI * 2);
+          worldCtx.fill();
+          worldCtx.strokeStyle = 'rgba(38, 36, 32, 0.25)';
+          worldCtx.lineWidth = 1;
+          worldCtx.stroke();
+          worldCtx.fillStyle = '#262420';
+          worldCtx.font = '700 10px -apple-system, sans-serif';
+          worldCtx.fillText('N', cx, cy + 1);
+          worldCtx.restore();
+        }
+
+        // 4. Draw regular agents
+        for (const a of sim.agents) {
+          if (a.hero) continue;
+          const cx = (a.x + 0.5) * cellW;
+          const cy = (a.y + 0.5) * cellH;
+          const radius = clamp(cellW * (0.28 + Math.min(a.sugar, 80) / 360), cellW * 0.24, cellW * 0.44);
+
+          worldCtx.beginPath();
+          worldCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          worldCtx.fillStyle = a.assistedRecently > 0 ? '#C98A1A' : COLORS.regular;
+          worldCtx.fill();
+          worldCtx.strokeStyle = 'rgba(255, 253, 248, 0.65)';
+          worldCtx.lineWidth = 0.8;
+          worldCtx.stroke();
+        }
+
+        // 5. Draw Vera & Pim on top
+        const drawHero = (agent, color, letter) => {
+          const cx = (agent.x + 0.5) * cellW;
+          const cy = (agent.y + 0.5) * cellH;
+          const radius = Math.max(cellW * 0.58, 7.5);
+
+          worldCtx.save();
+          worldCtx.beginPath();
+          worldCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          worldCtx.fillStyle = color;
+          worldCtx.fill();
+          worldCtx.lineWidth = 2.4;
+          worldCtx.strokeStyle = '#FFFDF8';
+          worldCtx.stroke();
+
+          if (sim.overlays.badges) {
+            worldCtx.fillStyle = '#FFFDF8';
+            worldCtx.font = `800 ${Math.max(9, Math.round(radius * 1.15))}px -apple-system, sans-serif`;
+            worldCtx.textAlign = 'center';
+            worldCtx.textBaseline = 'middle';
+            worldCtx.fillText(letter, cx, cy + 0.5);
+          }
+          worldCtx.restore();
+        };
+
+        const pim = getAgentById(sim.pimId);
+        const vera = getAgentById(sim.veraId);
+        if (pim) drawHero(pim, COLORS.pim, 'P');
+        if (vera) drawHero(vera, COLORS.vera, 'V');
+      }
+
+      function renderSortedChart() {
+        const { width, height } = fitCanvas(el.sortedChart, sortedCtx);
+        const pad = { top: 20, right: 12, bottom: 20, left: 34 };
+        const plotW = Math.max(10, width - pad.left - pad.right);
+        const plotH = Math.max(10, height - pad.top - pad.bottom);
+
+        sortedCtx.clearRect(0, 0, width, height);
+
+        const sorted = [...sim.agents].sort((a, b) => a.sugar - b.sugar);
+        let maxSugar = 40;
+        for (const a of sorted) if (a.sugar > maxSugar) maxSugar = a.sugar;
+        if (sim.pinnedBaseline) {
+          for (const v of sim.pinnedBaseline) if (v > maxSugar) maxSugar = v;
+        }
+        maxSugar = Math.ceil(maxSugar / 10) * 10;
+
+        // Horizontal guide lines
+        sortedCtx.strokeStyle = '#EAE2D2';
+        sortedCtx.lineWidth = 1;
+        sortedCtx.fillStyle = '#8A8070';
+        sortedCtx.font = '10px ui-monospace, monospace';
+        sortedCtx.textAlign = 'right';
+        sortedCtx.textBaseline = 'middle';
+        for (let i = 0; i <= 2; i++) {
+          const val = (maxSugar * i) / 2;
+          const y = pad.top + plotH - (plotH * i) / 2;
+          sortedCtx.beginPath();
+          sortedCtx.moveTo(pad.left, y);
+          sortedCtx.lineTo(width - pad.right, y);
+          sortedCtx.stroke();
+          sortedCtx.fillText(Math.round(val).toString(), pad.left - 5, y);
+        }
+
+        // Bars
+        const n = sorted.length;
+        if (n > 0) {
+          const barW = plotW / n;
+          for (let i = 0; i < n; i++) {
+            const a = sorted[i];
+            const h = Math.max(1.5, (Math.max(0, a.sugar) / maxSugar) * plotH);
+            const x = pad.left + i * barW;
+            const y = pad.top + plotH - h;
+
+            if (a.hero === 'vera') {
+              sortedCtx.fillStyle = COLORS.vera;
+              sortedCtx.fillRect(x - 0.8, y, Math.max(barW + 1.6, 3.2), h);
+              sortedCtx.font = '700 10px -apple-system, sans-serif';
+              sortedCtx.textAlign = 'center';
+              sortedCtx.fillText('V', x + barW / 2, Math.max(9, y - 6));
+            } else if (a.hero === 'pim') {
+              sortedCtx.fillStyle = COLORS.pim;
+              sortedCtx.fillRect(x - 0.8, y, Math.max(barW + 1.6, 3.2), h);
+              sortedCtx.font = '700 10px -apple-system, sans-serif';
+              sortedCtx.textAlign = 'center';
+              sortedCtx.fillText('P', x + barW / 2, Math.max(9, y - 6));
+            } else {
+              sortedCtx.fillStyle = '#7B9AA6';
+              sortedCtx.fillRect(x, y, Math.max(barW - 0.3, 1), h);
+            }
+          }
+        }
+
+        // Pinned Baseline Overlay
+        if (sim.pinnedBaseline && sim.pinnedBaseline.length > 1) {
+          sortedCtx.save();
+          sortedCtx.strokeStyle = '#262420';
+          sortedCtx.lineWidth = 1.8;
+          sortedCtx.setLineDash([5, 3]);
+          sortedCtx.beginPath();
+          const pLen = sim.pinnedBaseline.length;
+          for (let i = 0; i < pLen; i++) {
+            const x = pad.left + (i / (pLen - 1)) * plotW;
+            const y = pad.top + plotH - (Math.max(0, sim.pinnedBaseline[i]) / maxSugar) * plotH;
+            if (i === 0) sortedCtx.moveTo(x, y);
+            else sortedCtx.lineTo(x, y);
+          }
+          sortedCtx.stroke();
+          sortedCtx.restore();
+        }
+
+        // X-axis labels
+        sortedCtx.fillStyle = '#8A8070';
+        sortedCtx.font = '10px -apple-system, sans-serif';
+        sortedCtx.textAlign = 'left';
+        sortedCtx.fillText('Poorest', pad.left, height - 6);
+        sortedCtx.textAlign = 'right';
+        sortedCtx.fillText('Richest', width - pad.right, height - 6);
+      }
+
+      function renderHistoryChart() {
+        const { width, height } = fitCanvas(el.historyChart, historyCtx);
+        const pad = { top: 14, right: 36, bottom: 18, left: 32 };
+        const plotW = Math.max(10, width - pad.left - pad.right);
+        const plotH = Math.max(10, height - pad.top - pad.bottom);
+
+        historyCtx.clearRect(0, 0, width, height);
+
+        const hist = sim.history;
+        if (hist.length === 0) return;
+
+        const minDay = hist[0].day;
+        const maxDay = Math.max(minDay + 1, hist[hist.length - 1].day);
+        const maxStarved = Math.max(10, ...hist.map(h => h.starved));
+
+        // Gridlines
+        historyCtx.strokeStyle = '#EAE2D2';
+        historyCtx.lineWidth = 1;
+        historyCtx.font = '10px ui-monospace, monospace';
+        for (let i = 0; i <= 2; i++) {
+          const y = pad.top + plotH - (plotH * i) / 2;
+          historyCtx.beginPath();
+          historyCtx.moveTo(pad.left, y);
+          historyCtx.lineTo(width - pad.right, y);
+          historyCtx.stroke();
+
+          historyCtx.fillStyle = COLORS.vera;
+          historyCtx.textAlign = 'right';
+          historyCtx.textBaseline = 'middle';
+          historyCtx.fillText((i * 0.5).toFixed(1), pad.left - 5, y);
+
+          historyCtx.fillStyle = COLORS.pim;
+          historyCtx.textAlign = 'left';
+          historyCtx.fillText(Math.round((maxStarved * i) / 2).toString(), width - pad.right + 5, y);
+        }
+
+        // Rule change markers
+        historyCtx.save();
+        historyCtx.strokeStyle = 'rgba(38, 36, 32, 0.25)';
+        historyCtx.setLineDash([3, 3]);
+        historyCtx.lineWidth = 1;
+        for (const m of sim.ruleMarkers) {
+          const x = pad.left + ((m.day - minDay) / (maxDay - minDay)) * plotW;
+          historyCtx.beginPath();
+          historyCtx.moveTo(x, pad.top);
+          historyCtx.lineTo(x, pad.top + plotH);
+          historyCtx.stroke();
+        }
+        historyCtx.restore();
+
+        // Gini line
+        historyCtx.beginPath();
+        historyCtx.strokeStyle = COLORS.vera;
+        historyCtx.lineWidth = 2;
+        hist.forEach((h, i) => {
+          const x = pad.left + ((h.day - minDay) / (maxDay - minDay)) * plotW;
+          const y = pad.top + plotH - h.gini * plotH;
+          if (i === 0) historyCtx.moveTo(x, y);
+          else historyCtx.lineTo(x, y);
+        });
+        historyCtx.stroke();
+
+        // Starvation line
+        historyCtx.beginPath();
+        historyCtx.strokeStyle = COLORS.pim;
+        historyCtx.lineWidth = 1.8;
+        hist.forEach((h, i) => {
+          const x = pad.left + ((h.day - minDay) / (maxDay - minDay)) * plotW;
+          const y = pad.top + plotH - (h.starved / maxStarved) * plotH;
+          if (i === 0) historyCtx.moveTo(x, y);
+          else historyCtx.lineTo(x, y);
+        });
+        historyCtx.stroke();
+
+        historyCtx.fillStyle = '#8A8070';
+        historyCtx.font = '10px ui-monospace, monospace';
+        historyCtx.textAlign = 'left';
+        historyCtx.fillText(`d${minDay}`, pad.left, height - 6);
+        historyCtx.textAlign = 'right';
+        historyCtx.fillText(`d${maxDay}`, width - pad.right, height - 6);
+      }
+
+      function renderAll() {
+        renderWorld();
+        renderSortedChart();
+        renderHistoryChart();
+        if (sim.selectedCell) updateInspectorText();
+      }
+
+      /* ============================================================
+         UI UPDATES
+         ============================================================ */
+      function updateUI() {
+        const n = sim.agents.length;
+        const sorted = sim.agents.map(a => Math.max(0, a.sugar)).sort((a, b) => a - b);
+        const totalSugar = sorted.reduce((acc, v) => acc + v, 0);
+        const avgSugar = n > 0 ? totalSugar / n : 0;
+        const gini = computeGini(sorted);
+
+        const topCount = Math.max(1, Math.ceil(n * 0.1));
+        const topSum = sorted.slice(-topCount).reduce((acc, v) => acc + v, 0);
+        const topShare = totalSugar > 0 ? (topSum / totalSugar) * 100 : 0;
+
+        el.kpiDay.textContent = sim.day;
+        el.kpiState.textContent = sim.running ? 'Running' : 'Paused';
+        el.kpiLiving.textContent = n;
+        el.kpiOldAge.textContent = `${sim.oldAgeDeaths} old-age deaths`;
+        el.kpiStarved.textContent = sim.starvationDeaths;
+        el.kpiGini.textContent = gini.toFixed(2);
+        el.kpiAvg.textContent = avgSugar.toFixed(1);
+        el.kpiTotalHarvest.textContent = `${Math.round(sim.totalHarvested).toLocaleString()} harvested`;
+        el.kpiTop10.textContent = `${topShare.toFixed(0)}%`;
+
+        el.taxStat.textContent = `Last: ${sim.taxLast.toFixed(1)} • Total: ${Math.round(sim.taxTotal)}`;
+        el.shareStat.textContent = `Rotations: ${sim.rotationsTotal}`;
+        el.inheritMode.textContent = sim.rules.inherit ? 'Shared among young' : 'Direct descent';
+        el.inheritStat.textContent = `Estates shared: ${sim.estatesShared}`;
+        el.boxSixStat.textContent = `Quiet assists: ${sim.quietAssists}`;
+
+        el.ruleCardTax.classList.toggle('active', sim.rules.tax);
+        el.ruleCardShare.classList.toggle('active', sim.rules.share);
+        el.ruleCardInherit.classList.toggle('active', sim.rules.inherit);
+        el.ruleCardBanSight.classList.toggle('active', sim.rules.banSight);
+        el.ruleCardBoxSix.classList.toggle('active', sim.rules.boxSix);
+
+        el.veraVisBadge.textContent = sim.rules.banSight ? 'Vision 1 (capped)' : 'Vision 6';
+
+        // Vera card
+        const vera = getAgentById(sim.veraId);
+        if (vera) {
+          el.veraSugar.textContent = vera.sugar.toFixed(1);
+          el.veraAge.textContent = vera.age;
+          el.veraDist.textContent = distToNearestPeak(vera.x, vera.y);
+          el.veraStatus.textContent = `Alive — near ${nearestHillName(vera.x, vera.y)}`;
+          el.btnRespawnVera.style.display = 'none';
+        } else {
+          el.veraSugar.textContent = '0.0';
+          el.veraAge.textContent = '—';
+          el.veraDist.textContent = '—';
+          el.veraStatus.textContent = sim.veraFate
+            ? `${sim.veraFate.cause} on Day ${sim.veraFate.day}`
+            : 'Not present';
+          el.btnRespawnVera.style.display = 'inline-block';
+        }
+
+        // Pim card
+        const pim = getAgentById(sim.pimId);
+        if (pim) {
+          el.pimSugar.textContent = pim.sugar.toFixed(1);
+          el.pimAge.textContent = pim.age;
+          el.pimDist.textContent = distToNearestPeak(pim.x, pim.y);
+          el.pimStatus.textContent = `Alive — near ${nearestHillName(pim.x, pim.y)}`;
+          el.btnRespawnPim.style.display = 'none';
+        } else {
+          el.pimSugar.textContent = '0.0';
+          el.pimAge.textContent = '—';
+          el.pimDist.textContent = '—';
+          el.pimStatus.textContent = sim.pimFate
+            ? `${sim.pimFate.cause} on Day ${sim.pimFate.day}`
+            : 'Not present';
+          el.btnRespawnPim.style.display = 'inline-block';
+        }
+      }
+
+      function updateInspectorText() {
+        if (!sim.selectedCell) return;
+        const { x, y } = sim.selectedCell;
+        const i = idx(x, y);
+        const cap = sim.capacity[i];
+        const sug = sim.sugar[i].toFixed(1);
+        const occ = getAgentById(sim.occupant[i]);
+        if (occ) {
+          const name = occ.hero === 'vera' ? 'Vera' : occ.hero === 'pim' ? 'Pim' : `Agent #${occ.id}`;
+          const eff = effectiveVision(occ);
+          el.inspectorText.textContent = `${name} at (${x}, ${y}) • Sugar ${occ.sugar.toFixed(1)} • Vision ${eff} • Metab ${occ.metabolism} • Age ${occ.age}/${occ.maxAge} • Cell ${sug}/${cap}`;
+        } else {
+          el.inspectorText.textContent = `Empty cell (${x}, ${y}) • Sugar ${sug} / capacity ${cap}`;
+        }
+      }
+
+      /* ============================================================
+         PRESETS & RULE HELPERS
+         ============================================================ */
+      function setPresetActive(btn) {
+        [el.presetBaseline, el.presetCommittee, el.presetBanSight, el.presetBoxSix].forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+      }
+
+      function syncRuleCheckboxes() {
+        el.toggleTax.checked = sim.rules.tax;
+        el.toggleShare.checked = sim.rules.share;
+        el.toggleInherit.checked = sim.rules.inherit;
+        el.toggleBanSight.checked = sim.rules.banSight;
+        el.toggleBoxSix.checked = sim.rules.boxSix;
+      }
+
+      function applyPreset(name, btn) {
+        sim.rules.tax = false;
+        sim.rules.share = false;
+        sim.rules.inherit = false;
+        sim.rules.banSight = false;
+        sim.rules.boxSix = false;
+
+        if (name === 'committee') {
+          sim.rules.tax = true;
+          sim.rules.share = true;
+          sim.rules.inherit = true;
+        } else if (name === 'banSight') {
+          sim.rules.banSight = true;
+        } else if (name === 'boxSix') {
+          sim.rules.boxSix = true;
+        }
+
+        syncRuleCheckboxes();
+        setPresetActive(btn);
+        sim.ruleMarkers.push({ day: sim.day, label: name });
+        addLog(`Preset applied: ${btn.textContent}.`, 'important');
+        updateUI();
+        renderAll();
+      }
+
+      /* ============================================================
+         EVENT LISTENERS
+         ============================================================ */
+      el.btnPlayPause.addEventListener('click', () => {
+        sim.running = !sim.running;
+        el.btnPlayPause.textContent = sim.running ? '⏸ Pause' : '▶ Play';
+        updateUI();
+      });
+
+      el.btnStep.addEventListener('click', () => {
+        if (sim.running) {
+          sim.running = false;
+          el.btnPlayPause.textContent = '▶ Play';
+        }
+        stepSimulation();
+        updateUI();
+        renderAll();
+      });
+
+      el.btnReset.addEventListener('click', () => {
+        sim.running = false;
+        el.btnPlayPause.textContent = '▶ Play';
+        resetWorld();
+      });
+
+      el.speedSlider.addEventListener('input', () => {
+        sim.speed = Number(el.speedSlider.value);
+        el.speedValue.textContent = `${sim.speed}/s`;
+      });
+
+      el.optHalos.addEventListener('change', () => { sim.overlays.halos = el.optHalos.checked; renderWorld(); });
+      el.optLabels.addEventListener('change', () => { sim.overlays.labels = el.optLabels.checked; renderWorld(); });
+      el.optBadges.addEventListener('change', () => { sim.overlays.badges = el.optBadges.checked; renderWorld(); });
+
+      el.presetBaseline.addEventListener('click', () => applyPreset('baseline', el.presetBaseline));
+      el.presetCommittee.addEventListener('click', () => applyPreset('committee', el.presetCommittee));
+      el.presetBanSight.addEventListener('click', () => applyPreset('banSight', el.presetBanSight));
+      el.presetBoxSix.addEventListener('click', () => applyPreset('boxSix', el.presetBoxSix));
+
+      el.toggleTax.addEventListener('change', () => {
+        sim.rules.tax = el.toggleTax.checked;
+        sim.ruleMarkers.push({ day: sim.day, label: 'Tax' });
+        addLog(`Tax & Redistribute ${sim.rules.tax ? 'enacted' : 'repealed'}.`, 'important');
+        updateUI(); renderHistoryChart();
+      });
+
+      el.taxRateSlider.addEventListener('input', () => {
+        sim.rules.taxRate = Number(el.taxRateSlider.value);
+        el.taxRateVal.textContent = `${sim.rules.taxRate}%`;
+      });
+
+      el.toggleShare.addEventListener('change', () => {
+        sim.rules.share = el.toggleShare.checked;
+        sim.ruleMarkers.push({ day: sim.day, label: 'Share' });
+        addLog(`Share the Good Squares ${sim.rules.share ? 'enacted' : 'repealed'}.`, 'important');
+        updateUI(); renderHistoryChart();
+      });
+
+      el.maxStaySlider.addEventListener('input', () => {
+        sim.rules.maxStay = Number(el.maxStaySlider.value);
+        el.maxStayVal.textContent = `${sim.rules.maxStay}d`;
+      });
+
+      el.toggleInherit.addEventListener('change', () => {
+        sim.rules.inherit = el.toggleInherit.checked;
+        sim.ruleMarkers.push({ day: sim.day, label: 'Inherit' });
+        addLog(`Redistribute Inheritance ${sim.rules.inherit ? 'enacted' : 'repealed'}.`, 'important');
+        updateUI(); renderHistoryChart();
+      });
+
+      el.toggleBanSight.addEventListener('change', () => {
+        sim.rules.banSight = el.toggleBanSight.checked;
+        sim.ruleMarkers.push({ day: sim.day, label: 'BanSight' });
+        addLog(
+          sim.rules.banSight
+            ? 'Ban Long Sight passed unexpectedly. Everyone is capped at 1 square.'
+            : 'Ban Long Sight lifted. Long eyes restored.',
+          'warning'
+        );
+        updateUI(); renderAll();
+      });
+
+      el.toggleBoxSix.addEventListener('change', () => {
+        sim.rules.boxSix = el.toggleBoxSix.checked;
+        sim.ruleMarkers.push({ day: sim.day, label: 'BoxSix' });
+        addLog(`Box of Six ${sim.rules.boxSix ? 'enabled' : 'disabled'}.`, 'important');
+        updateUI(); renderHistoryChart();
+      });
+
+      el.btnPinBaseline.addEventListener('click', () => {
+        sim.pinnedBaseline = sim.agents.map(a => Math.max(0, a.sugar)).sort((a, b) => a - b);
+        sim.pinnedDay = sim.day;
+        el.btnClearPin.style.display = 'inline-block';
+        addLog(`Pinned sorted sugar curve from Day ${sim.day} as baseline.`);
+        renderSortedChart();
+      });
+
+      el.btnClearPin.addEventListener('click', () => {
+        sim.pinnedBaseline = null;
+        sim.pinnedDay = null;
+        el.btnClearPin.style.display = 'none';
+        renderSortedChart();
+      });
+
+      el.popSlider.addEventListener('input', () => {
+        sim.targetPop = Number(el.popSlider.value);
+        el.popVal.textContent = sim.targetPop;
+      });
+
+      el.regrowSlider.addEventListener('input', () => {
+        sim.regrowRate = Number(el.regrowSlider.value);
+        el.regrowVal.textContent = sim.regrowRate;
+      });
+
+      el.startEqualBtn.addEventListener('click', () => {
+        sim.startSugarMode = 'equal';
+        el.startEqualBtn.classList.add('active');
+        el.startRandomBtn.classList.remove('active');
+      });
+
+      el.startRandomBtn.addEventListener('click', () => {
+        sim.startSugarMode = 'random';
+        el.startRandomBtn.classList.add('active');
+        el.startEqualBtn.classList.remove('active');
+      });
+
+      el.btnRespawnVera.addEventListener('click', () => {
+        spawnHero('vera');
+        addLog('Vera stepped back onto the grid with a fresh pile of 15.', 'important');
+        updateUI(); renderAll();
+      });
+
+      el.btnRespawnPim.addEventListener('click', () => {
+        spawnHero('pim');
+        addLog('Pim stepped back onto the grid with a fresh pile of 15.', 'important');
+        updateUI(); renderAll();
+      });
+
+      // Click to inspect cell/agent
+      el.worldCanvas.addEventListener('click', (ev) => {
+        const rect = el.worldCanvas.getBoundingClientRect();
+        const x = clamp(Math.floor(((ev.clientX - rect.left) / rect.width) * GRID_SIZE), 0, GRID_SIZE - 1);
+        const y = clamp(Math.floor(((ev.clientY - rect.top) / rect.height) * GRID_SIZE), 0, GRID_SIZE - 1);
+        sim.selectedCell = { x, y };
+        el.inspectorPill.classList.add('visible');
+        updateInspectorText();
+        renderWorld();
+      });
+
+      el.inspectorClose.addEventListener('click', () => {
+        sim.selectedCell = null;
+        el.inspectorPill.classList.remove('visible');
+        renderWorld();
+      });
+
+      window.addEventListener('resize', () => {
+        renderAll();
+      });
+
+      /* ============================================================
+         MAIN ANIMATION LOOP
+         ============================================================ */
+      let lastFrameTime = performance.now();
+      let accumulator = 0;
+
+      function loop(now) {
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.25);
+        lastFrameTime = now;
+
+        if (sim.running) {
+          accumulator += dt * sim.speed;
+          let stepped = false;
+          let safety = 0;
+          while (accumulator >= 1 && safety < 5) {
+            stepSimulation();
+            accumulator -= 1;
+            stepped = true;
+            safety += 1;
+          }
+          if (stepped) {
+            updateUI();
+            renderAll();
+          }
+        }
+        requestAnimationFrame(loop);
+      }
+
+      // Initialize on load
+      resetWorld();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

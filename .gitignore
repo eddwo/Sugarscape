@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+shakespeare-env/
+
+# Keys and local settings: never in the repository
+.env
+.env.*
+.claude/settings.local.json
+
+# Big things that can be downloaded or trained again
+data/
+runs/
+
+# Second copies of things already here
+*.zip
+diaries/diaries.sqlite
+diaries/*.db-journal
+Infographic2.pdf
+TheSugarscapeCommittee.pdf
+
+# Edward's own notes and recordings, not part of the project
+Recording *
+Wizard Schools Thread.md
+*Google Search.pdf
+
+# Has Edward's full name in the small print
+TheSugarscapeCommittee.png

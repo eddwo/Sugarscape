@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pim and Vera's island</title>
+<meta name="claude:search" content="A small animated isometric island in chunky, bright pixels, like an old transport or god game. Round creatures walk a terraced hill looking for sugar, one square a day. Follow Pim or Vera, drag the map, switch between three fixed zoom levels, change speed, tap a creature for its numbers, and replay the same world. A Sugarscape agent simulation drawn in WebGL.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+:root{color-scheme:only light;--ink:#1d2b45;--paper:#fffbe9;--vera:#0b7f86;--pim:#c8480c;--go:#ffd23e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#35bfe8;color:var(--ink);font:500 16px/1.35 "Pixelify Sans",Verdana,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.panel{background:var(--paper);border:3px solid var(--ink);box-shadow:4px 4px 0 #1d2b4566}
+#who{position:fixed;left:12px;top:12px;width:min(300px,calc(100vw - 24px));padding:10px 14px;pointer-events:none}
+h1{font:700 22px/1.1 Verdana,sans-serif;margin:0}
+#who p{margin:6px 0 0}
+#story{min-height:2.7em;font:16px/1.35 Verdana,sans-serif}
+#checks{font:13px/1.35 Verdana,sans-serif}
+#bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;width:max-content;max-width:calc(100vw - 16px)}
+button{font:inherit;color:var(--ink);background:#fff;border:2px solid var(--ink);min-width:44px;min-height:44px;padding:4px 12px;cursor:pointer}
+button:hover{background:#fff3b8}
+button[aria-pressed=true]{background:var(--go)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid #d5267e;outline-offset:2px}
+.tag{position:fixed;left:0;top:0;padding:0 7px;color:#fff;border:2px solid #fff;pointer-events:none;white-space:nowrap}
+#bar{z-index:2}#who{z-index:2}
+#tagVera{background:var(--vera)}#tagPim{background:var(--pim)}
+#view~.tag.rest{background:#5b6478;border-color:#dfe4ee}
+#fail{position:fixed;inset:auto 12px 50%;padding:16px;margin:auto;max-width:520px}
+@media(max-width:600px){#bar button{padding:4px 9px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="An island seen at an angle, with creatures walking over a terraced hill"></canvas>
+<div class="tag" id="tagVera" hidden>Vera</div>
+<div class="tag" id="tagPim" hidden>Pim</div>
+<section id="who" class="panel">
+  <h1 id="day">Day 0</h1>
+  <p id="story"></p>
+  <p id="checks"></p>
+</section>
+<nav id="bar" class="panel" aria-label="Controls">
+  <button id="play" aria-pressed="false">Pause</button>
+  <button id="speed" aria-label="Speed">Speed 1x</button>
+  <button id="zoomOut" aria-label="Zoom out">−</button>
+  <button id="zoomIn" aria-label="Zoom in">+</button>
+  <button id="followPim" aria-pressed="true">Pim</button>
+  <button id="followVera" aria-pressed="false">Vera</button>
+  <button id="replay">Replay</button>
+  <button id="fresh">New world</button>
+</nav>
+<div id="fail" class="panel" role="alert" hidden></div>
+
+<script>
+/* ===================== 1. THE RULES (no graphics in here) =====================
+   Same daily rules as sugarscape.ipynb with movement="walk", on a smaller island.
+   World.step() works out a whole day at once and returns a record of it. */
+const N = 18, PEOPLE = 14, DIRS = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+const BANDS = [2.3, 4.5, 6.7, 8.8];          // radius of the ground holding 4, 3, 2 and 1 sugar
+
+function randomFrom(seed) {                  // small seeded generator, so worlds can be replayed
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function level(x, z) {                       // 0..4: how high the land is, and how much sugar it holds
+  const dx = x - 8.6, dz = z - 8.2, turn = Math.atan2(dz, dx);
+  const d = Math.hypot(dx, dz) + 0.55 * Math.sin(turn * 3 + 1) * Math.min(1, Math.hypot(dx, dz) / 4);
+  return BANDS.filter(r => d <= r).length;
+}
+
+class World {
+  constructor(seed) {
+    this.seed = seed;
+    this.rnd = randomFrom(seed);
+    this.day = 0;
+    this.nextId = 1;
+    this.starved = 0;
+    this.cap = Array.from({ length: N * N }, (_, i) => level(i % N + .5, Math.floor(i / N) + .5));
+    this.sugar = [...this.cap];
+    this.at = new Map();                     // square -> creature
+    const middling = i => this.cap[i] === 1 || this.cap[i] === 2;
+    this.add(this.empty(middling), { name: 'Vera', vision: 6, burn: 1, sugar: 15, maxAge: 100 });
+    // The original Pim (vision 1, burn 4) never reached day 100 in 1,000 worlds; this one does in 86%.
+    this.add(this.empty(middling), { name: 'Pim', vision: 2, burn: 3, sugar: 15, maxAge: 100 });
+    while (this.at.size < PEOPLE) this.add(this.empty(), this.stranger(15));
+  }
+  int(lo, hi) { return lo + Math.floor(this.rnd() * (hi - lo + 1)); }
+  pick(list) { return list[Math.floor(this.rnd() * list.length)]; }
+  empty(ok = () => true) {
+    return this.pick([...this.cap.keys()].filter(i => !this.at.has(i) && ok(i)));
+  }
+  stranger(sugar) {
+    return { name: '', vision: this.int(1, 6), burn: this.int(1, 4), sugar, maxAge: this.int(60, 100) };
+  }
+  add(i, c) {
+    Object.assign(c, { id: this.nextId++, x: i % N, z: Math.floor(i / N), age: 0 });
+    this.at.set(i, c);
+    return c;
+  }
+  total() {
+    let t = 0;
+    for (const s of this.sugar) t += s;
+    for (const c of this.at.values()) t += c.sugar;
+    return t;
+  }
+
+  /* Go for the richest square in sight (then the nearest), one step at a time. */
+  choose(c) {
+    const here = c.z * N + c.x;
+    let best = { sugar: this.sugar[here], far: 0, tie: this.rnd(), step: here, target: here };
+    for (const [dx, dz] of DIRS) {
+      let step = -1;
+      for (let k = 1; k <= c.vision; k++) {
+        const x = c.x + dx * k, z = c.z + dz * k;
+        if (x < 0 || z < 0 || x >= N || z >= N) break;
+        const i = z * N + x, free = !this.at.has(i);
+        if (k === 1) { if (!free) break; step = i; }
+        if (!free) continue;
+        const o = { sugar: this.sugar[i], far: k, tie: this.rnd(), step, target: i };
+        if (o.sugar - best.sugar || best.far - o.far || o.tie - best.tie) {
+          const better = o.sugar !== best.sugar ? o.sugar > best.sugar
+            : o.far !== best.far ? o.far < best.far : o.tie > best.tie;
+          if (better) best = o;
+        }
+      }
+    }
+    return best;
+  }
+
+  step() {
+    const before = this.total(), sugarStart = [...this.sugar];
+    this.day++;
+    const order = [...this.at.values()];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = this.int(0, i);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const acts = [], dead = [];
+    let burned = 0, left = 0, brought = 0, grown = 0;
+    for (const c of order) {
+      const from = c.z * N + c.x, move = this.choose(c), had = c.sugar;
+      this.at.delete(from);
+      c.x = move.step % N; c.z = Math.floor(move.step / N);
+      this.at.set(move.step, c);
+      const ate = this.sugar[move.step];
+      this.sugar[move.step] = 0;
+      const used = Math.min(c.burn, had + ate);
+      c.sugar = had + ate - used;
+      c.age++;
+      burned += used;
+      const died = c.sugar <= 0 ? 'starved' : c.age >= c.maxAge ? 'old age' : '';
+      acts.push({ c, from, to: move.step, target: move.target, had, ate, used, now: c.sugar, died });
+      if (died) {
+        this.at.delete(move.step);
+        left += c.sugar;
+        if (died === 'starved') this.starved++;
+        dead.push(c);
+      }
+    }
+    const sugarEaten = [...this.sugar];
+    for (const c of dead) {                  // everyone who dies is replaced, near where they were
+      const near = i => Math.abs(i % N - c.x) <= 3 && Math.abs(Math.floor(i / N) - c.z) <= 3;
+      const n = this.stranger(Math.max(this.int(5, 15), c.sugar));
+      brought += n.sugar;
+      this.add([...this.cap.keys()].some(i => !this.at.has(i) && near(i)) ? this.empty(near) : this.empty(), n);
+    }
+    for (let i = 0; i < N * N; i++) if (this.sugar[i] < this.cap[i]) { this.sugar[i]++; grown++; }
+    this.check(before + grown + brought - burned - left);
+    return { day: this.day, acts, sugarStart, sugarEaten, sugarEnd: [...this.sugar] };
+  }
+
+  check(expected) {
+    const stop = why => { throw new Error(`World ${this.seed}, day ${this.day}: ${why}`); };
+    const seen = new Map();
+    for (const c of this.at.values()) {
+      const i = c.z * N + c.x;
+      if (seen.has(i)) stop(`creatures ${seen.get(i)} and ${c.id} share a square`);
+      seen.set(i, c.id);
+      if (c.x < 0 || c.z < 0 || c.x >= N || c.z >= N) stop(`creature ${c.id} is off the island`);
+      if (c.sugar <= 0) stop(`creature ${c.id} is alive with no sugar`);
+    }
+    if (this.at.size !== PEOPLE) stop(`${this.at.size} creatures, not ${PEOPLE}`);
+    this.sugar.forEach((s, i) => { if (s > this.cap[i]) stop(`square ${i} holds too much`); });
+    if (this.total() !== expected) stop(`sugar is ${this.total()}, should be ${expected}`);
+  }
+}
+
+/* ===================== 2. ACTING IT OUT ===================== */
+{
+const $ = id => document.getElementById(id);
+const canvas = $('view');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+const fail = text => { $('fail').textContent = text; $('fail').hidden = false; };
+if (!gl) fail('This page needs WebGL 2, which this browser has switched off or lacks.');
+else start();
+
+function start() {
+const BIG = 1.4;                             // creature size
+const HEIGHT = [0, .36, 1.05, 1.83, 2.61];    // gentle first slope, so squares on the far edge stay in view
+const BEACH = 2.2;                           // sand beyond the last square, where nobody walks
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const mix = (a, b, t) => a + (b - a) * t;
+const mixc = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const phase = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t * t * (3 - 2 * t);
+const GRASS = ['#5ecb52', '#7cd84f', '#9be354', '#bcec5c', '#dcf469'].map(hex);
+const C = { earth: hex('#b9743a'), sand: hex('#ffe59a'), shallow: hex('#62d6f2'), foam: hex('#eafcff'),
+  sugar: [1.12, 1.12, 1.14], eye: [1.42, 1.42, 1.42], pupil: hex('#1d2b45'),
+  vera: hex('#16b3b8'), pim: hex('#ff7a2b'), other: hex('#c9b2ff'), gone: hex('#8f98a8'), stone: [1.15, 1.18, 1.25], stoneDark: hex('#8d96ab') };
+
+/* ---- shaders: a fixed two-to-one angle, as in old isometric games */
+const PROJ = `uniform vec2 uRes, uCam; uniform float uW;
+vec4 proj(vec3 p){
+  vec2 s = vec2((p.x-p.z)*uW*.5, (p.x+p.z)*uW*.25 - p.y*uW*.612) - uCam;
+  return vec4(s.x*2./uRes.x, -s.y*2./uRes.y, .4-((p.x+p.z)*.612+p.y*.5)/40., 1.); }
+float light(vec3 n){ return .62 + .38*n.y + .22*n.x - .10*n.z; }`;
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  const u = {};
+  for (const n of ['uRes', 'uCam', 'uW']) u[n] = gl.getUniformLocation(p, n);
+  return { p, u };
+}
+const land = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 nrm;
+layout(location=2) in vec3 col; layout(location=3) in vec2 uv; out vec3 c; out vec2 q; out vec2 g; ${PROJ}
+void main(){ c = col*light(nrm); q = uv; g = pos.xz; gl_Position = proj(pos); }`,
+`in vec3 c; in vec2 q; in vec2 g; out vec4 o;
+uniform vec3 uShade[${PEOPLE}];              // x, z and radius of each creature's shadow
+void main(){
+  float e = min(q.x,q.y), dark = 1.;
+  for (int i = 0; i < ${PEOPLE}; i++) if (distance(g, uShade[i].xy) < uShade[i].z) dark = .68;
+  o = vec4(c*dark*(e < fwidth(e) ? .9 : 1.), 1.); }`);
+const shade = new Float32Array(PEOPLE * 3), uShade = gl.getUniformLocation(land.p, 'uShade');
+const boxes = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 nrm;
+layout(location=2) in vec3 at; layout(location=3) in vec3 size; layout(location=4) in vec3 col; layout(location=5) in float yaw;
+layout(location=6) in float line;           // 1 draws a thin line along the bottom edge
+out vec3 c; out float up; flat out float lined; ${PROJ}
+vec3 turn(vec3 v){ float s = sin(yaw), k = cos(yaw); return vec3(v.x*k+v.z*s, v.y, v.z*k-v.x*s); }
+void main(){ c = col*light(turn(nrm)); up = pos.y + .5; lined = line; gl_Position = proj(at + turn(pos*size)); }`,
+`in vec3 c; in float up; flat in float lined; out vec4 o;
+void main(){ o = vec4(min(c, 1.)*(up < fwidth(up)*lined ? .62 : 1.), 1.); }`);
+
+/* ---- the land */
+const corners = Array.from({ length: (N + 1) ** 2 }, (_, i) => {
+  const x = i % (N + 1), z = Math.floor(i / (N + 1));
+  return x === 0 || z === 0 || x === N || z === N ? 0 : HEIGHT[level(x, z)];
+});
+const corner = (x, z) => corners[z * (N + 1) + x];
+function ground(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j;
+  const a = corner(i, j), b = corner(i + 1, j), c = corner(i + 1, j + 1), d = corner(i, j + 1);
+  return u > v ? a + u * (b - a) + v * (c - b) : a + v * (d - a) + u * (c - d);
+}
+function slopes(x, z) {                      // how steep each half of a square is: [right half, left half]
+  const a = corner(x, z), b = corner(x + 1, z), c = corner(x + 1, z + 1), d = corner(x, z + 1);
+  return [[b - a, c - b], [c - d, d - a]];
+}
+const verts = [];
+function tri(a, b, c, col, uv) {
+  const p = b.map((v, i) => v - a[i]), q = c.map((v, i) => v - a[i]);
+  let n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  const l = Math.hypot(...n) * (n[1] < 0 || (n[1] === 0 && n[0] + n[2] < 0) ? -1 : 1);
+  n = n.map(v => v / l);
+  [a, b, c].forEach((v, i) => verts.push(...v, ...n, ...col, ...uv[i]));
+}
+function quad(a, b, c, d, col, lines) {
+  const uv = lines ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[.5, .5], [.5, .5], [.5, .5], [.5, .5]];
+  tri(a, b, c, col, [uv[0], uv[1], uv[2]]);
+  tri(a, c, d, col, [uv[0], uv[2], uv[3]]);
+}
+const flat = (lo, hi, y, col) => quad([lo, y, lo], [hi, y, lo], [hi, y, hi], [lo, y, hi], col);
+flat(-BEACH - 1.5, N + BEACH + 1.5, -.62, C.shallow);
+flat(-BEACH, N + BEACH, -.03, C.sand);
+{                                            // the two sides that face us
+  const lo = -BEACH, hi = N + BEACH;
+  quad([hi, -.03, lo], [hi, -.03, hi], [hi, -.5, hi], [hi, -.5, lo], C.earth);
+  quad([lo, -.03, hi], [hi, -.03, hi], [hi, -.5, hi], [lo, -.5, hi], C.earth);
+}
+for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+  const col = GRASS[level(x + .5, z + .5)].map(v => v * ((x + z) % 2 ? .975 : 1));
+  quad([x, corner(x, z), z], [x + 1, corner(x + 1, z), z], [x + 1, corner(x + 1, z + 1), z + 1], [x, corner(x, z + 1), z + 1], col, true);
+}
+const attr = (loc, size, stride, offset, per = 0) => {
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride * 4, offset * 4);
+  gl.vertexAttribDivisor(loc, per);
+};
+const landVao = gl.createVertexArray();
+gl.bindVertexArray(landVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+attr(0, 3, 11, 0); attr(1, 3, 11, 3); attr(2, 3, 11, 6); attr(3, 2, 11, 9);
+
+/* ---- everything else is made of boxes */
+const cube = [];
+for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
+  const at = (u, v) => { const p = []; p[axis] = side / 2; p[(axis + 1) % 3] = u; p[(axis + 2) % 3] = v; return p; };
+  const n = [0, 0, 0]; n[axis] = side;
+  for (const [u, v] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, -.5], [.5, .5], [-.5, .5]]) cube.push(...at(u, v), ...n);
+}
+const MAX = 4000, inst = new Float32Array(MAX * 11);
+let count = 0;
+const boxVao = gl.createVertexArray();
+gl.bindVertexArray(boxVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cube), gl.STATIC_DRAW);
+attr(0, 3, 6, 0); attr(1, 3, 6, 3);
+const instBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+attr(2, 3, 11, 0, 1); attr(3, 3, 11, 3, 1); attr(4, 3, 11, 6, 1); attr(5, 1, 11, 9, 1); attr(6, 1, 11, 10, 1);
+function box(x, y, z, w, h, d, col, yaw = 0, line = 0) {
+  if (count < MAX) inst.set([x, y, z, w, h, d, ...col, yaw, line], 11 * count++);
+}
+
+/* A creature's shape comes only from its numbers:
+   long eyestalks = sees far, wide belly = burns a lot, thin and droopy = running out of sugar. */
+function creature(c, p) {
+  const full = clamp(p.sugar / 15), gone = p.gone, s = BIG * p.grow * (1 - .35 * gone);
+  const wide = (.23 + .055 * c.burn) * mix(.62, 1.08, full) * s * (1 + .5 * gone);
+  const tall = (.40 + .05 * full - p.crouch * .10) * s * (1 - .85 * gone);
+  const stalk = (.02 + .075 * (c.vision - 1)) * mix(.7, 1, full) * s * (1 - gone) * (1 + .25 * p.look);
+  const base = c.name === 'Vera' ? C.vera : c.name === 'Pim' ? C.pim : C.other;
+  const col = mixc(base, C.gone, Math.max(gone, (1 - full) * .35)), pale = mixc(col, C.eye, .55);
+  const sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), g = p.y + p.hop, leg = .11 * s * (1 - gone);
+  const part = (dx, dy, dz, w, h, d, k) =>
+    box(p.x + dx * cs + dz * sn, g + dy, p.z + dz * cs - dx * sn, w, h, d, k, p.yaw);
+  for (const side of [-1, 1]) {
+    const swing = side * p.stride * .12;
+    part(side * wide * .27, leg / 2, swing, .11 * s, leg + .02, .15 * s, mixc(col, C.pupil, .35));
+    part(side * (wide / 2 + .035), leg + tall * .42, -swing, .07 * s, tall * .36, .09 * s, mixc(col, C.pupil, .15));
+  }
+  part(0, leg + tall * .42, 0, wide, tall * .84, wide * .86, col);
+  part(0, leg + tall * .92, 0, wide * .76, tall * .16, wide * .66, col);
+  part(0, leg + tall * .28, wide * .43, wide * .62, tall * .40, .03, pale);
+  const mouth = .03 + .09 * p.chew;
+  part(0, leg + tall * .60, wide * .44, .13 * s, mouth * s * (1 - gone), .03, C.pupil);
+  const top = leg + tall, size = .155 * s * (1 - .6 * gone);
+  for (const side of [-1, 1]) {
+    const dx = side * wide * .24;
+    if (stalk > .03) part(dx, top + stalk / 2, 0, .055 * s, stalk + .04, .055 * s, col);
+    part(dx, top + stalk + size * .45, .02, size, size * p.blink, size, C.eye);
+    part(dx, top + stalk + size * .45 - (1 - full) * .02, .02 + size * .5, size * .52, size * .56 * p.blink, .03, C.pupil);
+  }
+  p.shadow = wide * .72;
+  return g + top + stalk + size;
+}
+
+/* ===================== 3. THE STAGE ===================== */
+const ZOOMS = [{ w: 44, px: 1 }, { w: 88, px: 2 }, { w: 176, px: 2 }];   // tile width and dot size on screen
+const DAY = 2600;                            // milliseconds in a day at normal speed
+let zoom = 1, speed = 1, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let world, rec, t = 0, clock = 0, follow = 'Pim', selected = null, cam = [0, 0], stones = [], yaws, posed = new Map(), stopped = false;
+
+function begin(seed) {
+  world = new World(seed);
+  yaws = new Map(); stones = []; selected = null; t = 0; stopped = false; follow = 'Pim';
+  $('fail').hidden = true;
+  nextDay();
+  const pim = rec.acts.find(a => a.c.name === 'Pim');
+  cam = toScreen(pim.from % N + .5, 0, Math.floor(pim.from / N) + .5);
+  buttons();
+}
+function nextDay() {
+  for (const a of rec?.acts ?? []) if (a.died && a.c.name && world.at.size && world.day) {
+    if (!stones.some(s => s.id === a.c.id)) stones.push({ id: a.c.id, name: a.c.name, day: rec.day, i: a.to, col: a.c.name === 'Pim' ? C.pim : C.vera });
+  }
+  try { rec = world.step(); }
+  catch (e) { stopped = true; fail('A check failed, so the world has stopped. ' + e.message); }
+}
+const toScreen = (x, y, z) => [(x - z) * .5, (x + z) * .25 - y * .612];   // in tile widths
+const spin = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+
+/* Seen from the front, one to six cubes stack up like this:
+                                 o
+                 o      o o     o o      o o
+     o    o o   o o     o o    o o o    o o o
+   Going from one pile to the next, the new cube grows and the others shuffle along to make room. */
+const CUBE = .17, APART = CUBE * 1.5;
+const ROWS = [[], [1], [2], [2, 1], [2, 2], [3, 2], [3, 2, 1]];                 // cubes in each row, bottom row first
+const SPOT = [[0, 0], [0, 1], [1, 0], [1, 1], [0, 2], [2, 0]];                 // row and place of each cube, in order of arrival
+const steep = Array.from({ length: N * N }, (_, i) => slopes(i % N, Math.floor(i / N)));
+const along = (n, k) => { const [row, place] = SPOT[k]; return (place - (ROWS[n][row] - 1) / 2) * APART; };
+function pile(i, sugar) {
+  const x = i % N + .74, z = Math.floor(i / N) + .74, half = APART / 2 * .707;
+  const n = Math.ceil(sugar - .04), part = clamp(sugar - (n - 1)), [right, left] = steep[i];
+  for (let k = 0; k < n; k++) {
+    const newest = k === n - 1, size = CUBE * (newest ? part : 1), row = SPOT[k][0];
+    const off = (newest ? along(n, k) : mix(along(n - 1, k), along(n, k), part)) * .707;
+    const side = clamp((off / half + 1) / 2), [sx, sz] = mixc(left, right, side);
+    const y = row ? mix(ground(x - half, z + half), ground(x + half, z - half), side) : ground(x + off, z - off);
+    const sink = CUBE / 4 * (Math.abs(sx) + Math.abs(sz));                     // cubes stay level, so the uphill edge goes into the slope
+    box(x + off, y - sink + row * CUBE + size / 2, z - off, size, size, size, C.sugar, 0, row ? 1 : 0);   // a line shows where stacked cubes meet
+  }
+}
+
+function scene() {
+  count = 0; posed.clear();
+  // a pile of sugar cubes on each square: one cube for each unit of sugar
+  const eaten = ease(phase(t, .60, .80)), regrow = ease(phase(t, .88, 1));
+  for (let i = 0; i < N * N; i++)
+    pile(i, mix(mix(rec.sugarStart[i], rec.sugarEaten[i], eaten), rec.sugarEnd[i], regrow));
+  for (const s of stones) {                  // a gravestone where Pim or Vera stopped
+    const x = s.i % N + .24, z = Math.floor(s.i / N) + .24, y = ground(x, z), turn = .785;
+    const slab = (up, w, h, d, col, out = 0) => box(x + out * .707, y + up, z + out * .707, w, h, d, col, turn);
+    slab(.08, 1.0, .20, .44, C.stoneDark);
+    slab(.62, .80, .92, .22, C.stone);
+    slab(1.15, .58, .16, .22, C.stone);
+    slab(.78, .46, .46, .03, s.col, .12);
+    slab(.36, .46, .08, .03, C.stoneDark, .12);
+    s.top = y + 1.25;
+  }
+  for (let k = 0; k < 16; k++) {             // little waves
+    const r = k * 2.4, side = k % 4, off = -BEACH - 2.3 - (k * 37 % 5) * .9, along = (r * 3.1 + clock * .00025 * (1 + k % 3)) % (N + 10) - 5;
+    const [x, z] = side === 0 ? [along, off] : side === 1 ? [off, along] : side === 2 ? [along, N - off] : [N - off, along];
+    box(x, -.66, z, .55, .02, .07, C.foam, .785);
+  }
+  rec.acts.forEach((a, n) => {
+    const fx = a.from % N + .5, fz = Math.floor(a.from / N) + .5, tx = a.to % N + .5, tz = Math.floor(a.to / N) + .5;
+    const hungry = 1 - clamp(a.had / 15), walk = ease(phase(t, .22 + .06 * hungry, .52 + .08 * hungry));
+    const moving = a.from !== a.to, x = mix(fx, tx, walk), z = mix(fz, tz, walk);
+    const gx = a.target % N + .5 - fx, gz = Math.floor(a.target / N) + .5 - fz;
+    const last = yaws.get(a.c.id) ?? .785, go = gx || gz ? Math.atan2(gx, gz) : last;
+    let yaw = spin(last, go, ease(phase(t, .03, .16)));
+    yaw = spin(yaw, .785, ease(phase(t, .58, .72)));          // turn round to eat, so we can see the face
+    const eat = phase(t, .60, .80), chewing = a.ate && eat > 0 && eat < 1;
+    const p = {
+      x, z, y: ground(x, z), yaw,
+      sugar: a.had + a.ate * ease(eat) - a.used * ease(phase(t, .82, .95)),
+      hop: moving ? Math.abs(Math.sin(walk * Math.PI * 2)) * .13 * (1 - .6 * hungry) : 0,
+      stride: moving && walk > 0 && walk < 1 ? Math.sin(walk * Math.PI * 4) : 0,
+      crouch: chewing ? .5 + .5 * Math.sin(eat * 25) : 0, chew: chewing ? .5 + .5 * Math.sin(eat * 25) : 0,
+      look: Math.sin(phase(t, .03, .22) * Math.PI), gone: a.died ? ease(phase(t, .90, 1)) : 0,
+      grow: a.c.age === 1 && rec.day > 1 ? ease(phase(t, 0, .2)) : 1,
+      blink: Math.sin(clock * .0021 + a.c.id * 5) > .985 ? .15 : 1
+    };
+    const head = creature(a.c, p);
+    shade.set([x, z, p.shadow], n * 3);
+    posed.set(a.c.id, { a, x, z, y: p.y, head, sugar: p.sugar });
+  });
+}
+/* c.age has already moved on when the day is acted out, so newcomers have age 1 on their first day. */
+
+function draw() {
+  const { w, px } = ZOOMS[zoom], W = Math.max(1, Math.floor(innerWidth / px)), H = Math.max(1, Math.floor(innerHeight / px));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const tile = w / px, look = cam.map(v => Math.round(v * tile));
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(...hex('#35bfe8'), 1);
+  gl.enable(gl.DEPTH_TEST);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  for (const s of [land, boxes]) {
+    gl.useProgram(s.p);
+    gl.uniform2f(s.u.uRes, W, H); gl.uniform2f(s.u.uCam, ...look); gl.uniform1f(s.u.uW, tile);
+    if (s === land) { gl.uniform3fv(uShade, shade); gl.bindVertexArray(landVao); gl.drawArrays(gl.TRIANGLES, 0, verts.length / 11); }
+    else {
+      gl.bindVertexArray(boxVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, count * 11);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, count);
+    }
+  }
+}
+function onPage(p, y) {
+  const s = toScreen(p.x, y, p.z), { w } = ZOOMS[zoom];
+  return [innerWidth / 2 + (s[0] - cam[0]) * w, innerHeight / 2 + (s[1] - cam[1]) * w];
+}
+const find = name => [...posed.values()].find(p => p.a.c.name === name);
+
+function words() {
+  $('day').textContent = 'Day ' + rec.day;
+  const p = selected ? posed.get(selected) : find(follow || 'Pim'), name = p?.a.c.name || (p ? 'This one' : follow || 'Pim');
+  let text;
+  if (!p) {
+    text = selected ? 'That one has gone.' : `${name} has gone. The gravestone marks the spot.`;
+  } else {
+    const { a } = p, c = a.c;
+    const did = a.ate ? `ate ${a.ate}` : 'found nothing';
+    text = t < .6 ? `${name} has ${a.had} sugar, sees ${c.vision}, burns ${c.burn} a day.`
+      : t < .82 ? `${name} ${did}.`
+      : a.died === 'starved' ? `${name} ${did}, needed ${c.burn}, and starved.`
+      : a.died ? `${name} died of old age.`
+      : `${name} ${did}, burned ${a.used}, and has ${a.now} left.`;
+  }
+  if ($('story').textContent !== text) $('story').textContent = text;
+  const ok = `World ${world.seed}. ${rec.day === 1 ? 'Day 1' : 'Days 1 to ' + rec.day} checked: ${PEOPLE} creatures, no shared squares, no sugar from nowhere.`;
+  if (!stopped && $('checks').textContent !== ok) $('checks').textContent = ok;
+  for (const n of ['Vera', 'Pim']) {
+    const q = find(n), stone = stones.find(s => s.name === n), tag = $('tag' + n);
+    const label = q || !stone ? n : `${n}, day ${stone.day}`;
+    if (tag.textContent !== label) tag.textContent = label;
+    tag.classList.toggle('rest', !q);
+    tag.hidden = !q && !stone?.top;
+    if (!tag.hidden) {
+      const [x, y] = q ? onPage(q, q.head) : onPage({ x: stone.i % N + .24, z: Math.floor(stone.i / N) + .24 }, stone.top);
+      tag.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-125%)`;
+    }
+  }
+}
+function buttons() {
+  $('play').textContent = playing ? 'Pause' : 'Play';
+  $('play').setAttribute('aria-pressed', !playing);
+  $('speed').textContent = `Speed ${speed}x`;
+  $('zoomOut').disabled = zoom === 0; $('zoomIn').disabled = zoom === ZOOMS.length - 1;
+  $('followPim').setAttribute('aria-pressed', follow === 'Pim');
+  $('followVera').setAttribute('aria-pressed', follow === 'Vera');
+}
+let was = performance.now();
+function frame(now) {
+  const dt = Math.min(now - was, 100); was = now; clock += dt;
+  if (playing && !stopped) {
+    t += dt * speed / DAY;
+    if (t >= 1) {
+      for (const a of rec.acts) yaws.set(a.c.id, .785);
+      t %= 1; nextDay();
+    }
+  }
+  scene();
+  const grave = stones.find(s => s.name === follow);
+  const p = follow && (find(follow) ?? (grave && {
+    x: grave.i % N + .5, z: Math.floor(grave.i / N) + .5, y: ground(grave.i % N + .5, Math.floor(grave.i / N) + .5) }));
+  if (p) {
+    const to = toScreen(p.x, p.y + .4, p.z), k = 1 - Math.exp(-dt * .005);
+    cam = cam.map((v, i) => mix(v, to[i], k));
+  }
+  words(); draw();
+  requestAnimationFrame(frame);
+}
+
+/* ---- controls */
+const set = fn => () => { fn(); buttons(); };
+const zoomBy = d => { zoom = clamp(zoom + d, 0, ZOOMS.length - 1); buttons(); };
+$('play').onclick = set(() => playing = !playing);
+$('speed').onclick = set(() => speed = speed === 1 ? 3 : speed === 3 ? 8 : 1);
+$('zoomIn').onclick = () => zoomBy(1);
+$('zoomOut').onclick = () => zoomBy(-1);
+$('followPim').onclick = set(() => { follow = 'Pim'; selected = null; });
+$('followVera').onclick = set(() => { follow = 'Vera'; selected = null; });
+$('replay').onclick = () => begin(world.seed);
+$('fresh').onclick = () => begin(world.seed + 1);
+const pan = (dx, dy) => {
+  const { w } = ZOOMS[zoom];
+  cam = [clamp(cam[0] - dx / w, -N / 2 - 2, N / 2 + 2), clamp(cam[1] - dy / w, -1, N / 2 + 1)];
+  if (follow) { follow = ''; buttons(); }
+};
+let drag = null;
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, far: 0 }; });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.far > 6) pan(dx, dy);
+});
+canvas.addEventListener('pointerup', e => {
+  if (drag && drag.far <= 6) {               // a tap: pick the nearest creature
+    let best = null, near = ZOOMS[zoom].w * .5;
+    for (const [id, p] of posed) {
+      const [x, y] = onPage(p, (p.y + p.head) / 2), d = Math.hypot(x - e.clientX, y - e.clientY);
+      if (d < near) { near = d; best = id; }
+    }
+    selected = best;
+  }
+  drag = null;
+});
+canvas.addEventListener('pointercancel', () => drag = null);
+let wheel = 0;
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); wheel += e.deltaY;
+  if (Math.abs(wheel) > 60) { zoomBy(wheel > 0 ? -1 : 1); wheel = 0; }
+}, { passive: false });
+addEventListener('keydown', e => {
+  const move = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
+  if (move) pan(...move);
+  else if (e.key === '+' || e.key === '=') zoomBy(1);
+  else if (e.key === '-') zoomBy(-1);
+  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { playing = !playing; buttons(); }
+});
+
+window.lookTest = { get rec() { return rec; }, get boxes() { return count; }, pose(day, at) { begin(world.seed); playing = false; while (rec.day < day) nextDay(); t = at; buttons(); },
+  cost(n) { const a = performance.now(); for (let i = 0; i < n; i++) { scene(); words(); draw(); } gl.finish(); return (performance.now() - a) / n; } };
+begin(26);                                   // the world where this Pim first reached day 100
+requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
