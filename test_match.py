@@ -67,6 +67,10 @@ SETUPS = {
     "lookouts who stay out longer": {"wild": 2, "lookouts": True, "lookout_gives": True, "lookout_days": 20, "lookout_home": 5, "movement": "jump",
                                      "estate": "young", "regrow": 2, "view": "circle", "talk": "struggling", "notice": "sight"},
     "giving lookouts, taxed": {"wild": 3, "lookouts": True, "lookout_gives": True, "tax": True},
+    "thanks": {"view": "circle", "talk": "struggling", "notice": "sight", "heed": "content", "thanks": True, "population": 50, "wild": 2},
+    "thanks, unfitted, straight lines": {"talk": "one", "fitted": False, "earshot": 5, "thanks": True},
+    "thanks, announced, long sight banned": {"talk": "announce", "thanks": True, "ban_sight": True, "tax": True},
+    "memory only, tell the struggling": {"talk": "struggling", "memory": True, "movement": "jump"},
     "talking and everything else": {"talk": "poorer", "tax": True, "share": True, "share_by": "hill", "box_six": True,
                                     "ban_sight": True, "estate": "young", "movement": "jump"},
 }
@@ -76,12 +80,13 @@ DIED = {"": 0, "starved": 1, "old age": 2}
 def creature_rows(world, day):
     """What each creature is like and what it did, as plain numbers."""
     rows = [[c.id, c.square, c.vision, c.metabolism, c.sugar, c.age, c.max_age, c.inherited, c.stay,
-             *(c.tip or (0, 0, 0)), *(c.watch or (0, 0, 0))] for c in world.creatures]
+             *(c.tip or (0, 0, 0)), *(c.watch or (0, 0, 0)), *[n for step in c.path for n in step],
+             *[n for i, p in c.notes.items() for n in (i, p["days"], p["struggling"], p["sees"], p["most"] or 0, p["last"])]] for c in world.creatures]
     for e in day["events"]:
         rows.append([e.creature.id, e.start, e.end, e.target, e.seen, e.had, e.travel, e.ate, e.gave, e.helped or 0,
                      e.got, e.taxed, e.burned, e.now, DIED[e.died], *e.met,
                      *(e.mind or (0, 0, 0)), e.followed, e.watching, len(e.told), *e.told, -1 if e.heard is None else len(e.heard),
-                     *[n for h in e.heard or [] for n in (h["who"], h["goal"], h["east"], h["south"], h["sugar"], h["kept"])]])
+                     *[n for h in e.heard or [] for n in (h["who"], h["goal"], h["east"], h["south"], h["sugar"], h["kept"], h["thanks"])]])
     return rows
 
 
@@ -96,11 +101,12 @@ JS = """
 const DIED = { '': 0, starved: 1, 'old age': 2 };
 const TABLE = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 function rows(w, day) {
-  return [...w.creatures.map(c => [c.id, c.square, c.vision, c.metabolism, c.sugar, c.age, c.max_age, c.inherited, c.stay, ...(c.tip || [0, 0, 0]), ...(c.watch || [0, 0, 0])]),
+  return [...w.creatures.map(c => [c.id, c.square, c.vision, c.metabolism, c.sugar, c.age, c.max_age, c.inherited, c.stay, ...(c.tip || [0, 0, 0]), ...(c.watch || [0, 0, 0]),
+      ...c.path.flat(), ...[...c.notes].flatMap(([i, p]) => [i, p.days, p.struggling, p.sees, p.most || 0, p.last])]),
     ...day.events.map(e => [e.creature.id, e.start, e.end, e.target, e.seen, e.had, e.travel, e.ate, e.gave, e.helped || 0,
       e.got, e.taxed, e.burned, e.now, DIED[e.died], ...e.met,
       ...(e.mind || [0, 0, 0]), +e.followed, +e.watching, e.told.length, ...e.told, e.heard ? e.heard.length : -1,
-      ...(e.heard || []).flatMap(h => [h.who, h.goal, h.east, h.south, h.sugar, +h.kept])])];
+      ...(e.heard || []).flatMap(h => [h.who, h.goal, h.east, h.south, h.sugar, +h.kept, +h.thanks])])];
 }
 function digest(w, day) {
   const numbers = [...rows(w, day).flat(), ...day.graves.flatMap(g => [g.square, g.id, g.day]),

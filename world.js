@@ -55,6 +55,9 @@ const CONFIG = {
   heed: 'always',                 // when a listener follows a tip that promises more than it can see: 'always',
                                   // 'afford' (its sugar would last the walk), 'content' (only if what it can see
                                   // won't cover what it burns) or 'both'
+  // memory: what each creature has noticed for itself. It's never told where it is, or anyone's eyesight or appetite
+  memory: false,                  // keep notes on its own last steps and on everyone it has seen. Changes nothing by itself
+  thanks: false,                  // a listener says so if it can already see the sugar, and the teller remembers (keeps notes too)
   // lookouts: a rich, far-sighted creature that reads of starvation in the paper goes to watch over the bare land
   lookouts: false,
   lookout_top: 0.10,              // it must be among this share of the richest
@@ -69,6 +72,8 @@ const CHOICES = { view: ['cross', 'circle'], notice: ['earshot', 'sight'], movem
   estate: ['child', 'young', 'lost'], share_by: ['square', 'hill'],
   talk: ['off', 'announce', 'one', 'poorer', 'struggling'],
   heed: ['always', 'afford', 'content', 'both'] };
+
+const STEPS_KEPT = 20;            // how many of its own days' moves a creature remembers
 
 class Random {                    // a small random number generator (mulberry32), written identically in Python
   constructor(seed) { this.state = seed >>> 0; }
@@ -151,6 +156,8 @@ class World {
       inherited: 0,                                    // how much of its first sugar came from whoever it replaced
       stay: this.cap[square] >= 3 ? 1 : 0,             // days in a row on rich ground (see share_by)
       watch: null,                                     // a lookout's purpose: [step east, step south, day it set out]
+      path: [],                                        // its last moves, newest last: [steps east, steps south], [0, 0] for a day it stayed put
+      notes: new Map(),                                // what it knows of others it has come across, by id: see World.note
       tip: null };                                     // remembered advice: [steps east, steps south, sugar promised], from where it stands
     this.at[square] = c;
     this.creatures.push(c);
@@ -294,6 +301,52 @@ class World {
     events.get(friend.id).got += e.gave;
   }
 
+  /* ---- memory */
+  /* What c remembers of o. A blank page if they're new to each other. */
+  note(c, o) {
+    if (!c.notes.has(o.id)) c.notes.set(o.id, {
+      days: 0,                                         // days c has had it in sight
+      struggling: 0,                                   // and how many of those it looked close to running out
+      sees: 1,                                         // it can see at least this far, going by what it has said
+      most: null,                                      // and no further than this. null: no idea
+      last: c.age });                                  // how old c was when it last came across it
+    return c.notes.get(o.id);
+  }
+
+  /* Once a day, after moving: note who is in sight and how they look. */
+  look_round(c) {
+    const n = this.config.size, row = i => Math.floor(i / n), vision = this.config.ban_sight ? 1 : c.vision;
+    for (const o of this.creatures)
+      if (o !== c && this.at[o.square] === o && this.in_sight(o.square % n - c.square % n, row(o.square) - row(c.square), vision)) {
+        const page = this.note(c, o);
+        page.days++;
+        if (World.days_left(o) < this.config.fine_from) page.struggling++;
+        page.last = c.age;
+      }
+  }
+
+  /* How far you must be able to see to see a square this many steps away. null: no eyesight would do. */
+  sight_needed(east, south) {
+    if (this.config.view === 'cross' && east && south) return null;
+    let needed = 1;
+    while (!this.in_sight(east, south, needed)) needed++;
+    return needed;
+  }
+
+  /* c told o about a square, and o either said it could see it already or didn't. Both learn a little about the other's eyes. */
+  learn(c, o, goal, can_see) {
+    const n = this.config.size, row = i => Math.floor(i / n);
+    const told = this.note(c, o), heard = this.note(o, c);
+    told.last = c.age; heard.last = o.age;
+    let needed = this.sight_needed(goal[0] - c.square % n, goal[1] - row(c.square));
+    heard.sees = Math.max(heard.sees, needed);         // c must be able to see what it's talking about
+    needed = this.sight_needed(goal[0] - o.square % n, goal[1] - row(o.square));
+    if (this.config.thanks && needed) {
+      if (can_see) told.sees = Math.max(told.sees, needed);
+      else told.most = told.most === null ? needed - 1 : Math.min(told.most, needed - 1);
+    }
+  }
+
   /* ---- talking */
   static days_left(c) { return c.sugar / c.metabolism; }     // how long its sugar would last if it found no more
 
@@ -332,8 +385,13 @@ class World {
       listeners = near; goal = this.best_for(c, vision, n * 2, known, false);
     } else {
       const o = near.length === 1 ? near[0] : this.voices.pick(near);
-      const [eyes, lasts] = config.talk === 'struggling' ? [1, World.days_left(o)]     // everyone can see one square, so it assumes no more than that
+      let [eyes, lasts] = config.talk === 'struggling' ? [1, World.days_left(o)]     // everyone can see one square, so it assumes no more than that
         : config.fitted ? [o.vision, World.days_left(o)] : [c.vision, o.sugar / c.metabolism];
+      if (config.thanks && c.notes.has(o.id)) {        // it goes by what o has said before
+        const page = c.notes.get(o.id);
+        eyes = Math.max(eyes, page.sees);
+        if (page.most !== null) eyes = Math.min(eyes, page.most);
+      }
       listeners = [o]; goal = this.best_for(o, config.ban_sight ? 1 : eyes, lasts, known, true);
     }
     if (!goal) return;
@@ -343,7 +401,10 @@ class World {
       const kept = !o.tip || sugar >= o.tip[2];
       if (kept) o.tip = tip;
       events.get(c.id).told.push(o.id);
-      events.get(o.id).heard.push({ who: c.id, goal: goal[1] * n + goal[0], east: tip[0], south: tip[1], sugar, kept });
+      const can_see = this.in_sight(tip[0], tip[1], config.ban_sight ? 1 : o.vision);
+      if (config.memory || config.thanks) this.learn(c, o, goal, can_see);
+      events.get(o.id).heard.push({ who: c.id, goal: goal[1] * n + goal[0], east: tip[0], south: tip[1], sugar, kept,
+        thanks: config.thanks && can_see });           // did it say "I can see it, thank you"?
     }
   }
 
@@ -393,6 +454,7 @@ class World {
       }
       const same = e.end === c.square;
       if (c.tip) c.tip = [c.tip[0] - (e.end % n - c.square % n), c.tip[1] - (row(e.end) - row(c.square)), c.tip[2]];   // count off the steps
+      if (config.memory || config.thanks) c.path = [...c.path, [e.end % n - c.square % n, row(e.end) - row(c.square)]].slice(-STEPS_KEPT);
       this.at[c.square] = null;
       this.at[e.end] = c;
       c.square = e.end;
@@ -416,6 +478,7 @@ class World {
           && Math.abs(o.square % n - c.square % n) + Math.abs(row(o.square) - row(c.square)) <= 3);
         if (needy.length) this.give(c, needy.reduce((a, b) => b.sugar < a.sugar ? b : a), events);
       }
+      if (config.memory || config.thanks) this.look_round(c);
       if (config.talk !== 'off') this.speak(c, events);
       // burn
       e.burned = Math.min(c.metabolism, c.sugar);

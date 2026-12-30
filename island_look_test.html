@@ -24,6 +24,8 @@ canvas:active{cursor:grabbing}
 .say.think{border-radius:12px;background:#eef4ff}
 .say.think::after{left:calc(50% - 3px);top:calc(100% + 3px);width:6px;height:6px;border:2px solid var(--ink);border-radius:50%;background:#eef4ff}
 .say.known{opacity:.45}
+.say.ta svg,.say.ta b{display:none}
+.say.ta::before{content:"I can see it, thanks";font-size:12px;line-height:1.2}
 .say.no::before{content:"\2715";order:3;font:700 14px/1 sans-serif;color:#b3124f}
 #left{position:fixed;left:12px;top:12px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:12px;pointer-events:none}
 h1{font:700 22px/1.1 Verdana,sans-serif;margin:0}
@@ -43,7 +45,7 @@ h1{font:700 22px/1.1 Verdana,sans-serif;margin:0}
 #who dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}
 #who dt{color:#4c5770}
 #who dd{margin:0}
-#who.quiet .chat,#who.idle .duty,#who.alone .gifts{display:none}
+#who.quiet .chat,#who.blank .notes,#who.idle .duty,#who.alone .gifts{display:none}
 .watchTag{background:#c01e53}
 #life{display:block;width:100%;height:44px;margin-top:10px;border-bottom:2px solid var(--ink)}
 #life polyline{fill:none;stroke:var(--mine);stroke-width:2;vector-effect:non-scaling-stroke}
@@ -170,6 +172,7 @@ h2 .fold:hover{background:none;text-decoration:underline}
       <dt class="extra chat">Told</dt><dd class="extra chat" id="dTold"></dd>
       <dt class="extra chat">Heard</dt><dd class="extra chat" id="dHeard"></dd>
       <dt class="extra chat">Thinking</dt><dd class="extra chat" id="dMind"></dd>
+      <dt class="extra notes">Knows</dt><dd class="extra notes" id="dKnows"></dd>
     </dl>
     <svg id="life" viewBox="0 0 100 40" preserveAspectRatio="none" role="img"><polyline></polyline></svg>
     <p id="lifeNote"></p>
@@ -250,6 +253,7 @@ h2 .fold:hover{background:none;text-decoration:underline}
     </fieldset>
     <fieldset><legend>Communication and Help</legend>
       <label><input type="checkbox" name="talk"><b>Talking</b><span>They tell whoever is most in need where sugar is.</span></label>
+      <label><input type="checkbox" name="thanks"><b>Saying thanks</b><span>&ldquo;I can see it, thank you&rdquo;, and the teller remembers.</span></label>
       <label><input type="checkbox" name="lookouts"><b>Lookouts</b><span>If someone starves, the well-off go out to help.</span></label>
       <label class="pick sub"><b>Go on watch with</b><select name="lookout_days"><option value="20">20 days of sugar</option><option value="40">40 days of sugar</option><option value="80">80 days of sugar</option><option value="120">120 days of sugar</option></select></label>
       <label class="pick sub"><b>Return home at</b><select name="lookout_home"><option value="10">10 days of sugar</option><option value="20">20 days of sugar</option><option value="40">40 days of sugar</option><option value="60">60 days of sugar</option></select></label>
@@ -332,6 +336,9 @@ const CONFIG = {
   heed: 'always',                 // when a listener follows a tip that promises more than it can see: 'always',
                                   // 'afford' (its sugar would last the walk), 'content' (only if what it can see
                                   // won't cover what it burns) or 'both'
+  // memory: what each creature has noticed for itself. It's never told where it is, or anyone's eyesight or appetite
+  memory: false,                  // keep notes on its own last steps and on everyone it has seen. Changes nothing by itself
+  thanks: false,                  // a listener says so if it can already see the sugar, and the teller remembers (keeps notes too)
   // lookouts: a rich, far-sighted creature that reads of starvation in the paper goes to watch over the bare land
   lookouts: false,
   lookout_top: 0.10,              // it must be among this share of the richest
@@ -346,6 +353,8 @@ const CHOICES = { view: ['cross', 'circle'], notice: ['earshot', 'sight'], movem
   estate: ['child', 'young', 'lost'], share_by: ['square', 'hill'],
   talk: ['off', 'announce', 'one', 'poorer', 'struggling'],
   heed: ['always', 'afford', 'content', 'both'] };
+
+const STEPS_KEPT = 20;            // how many of its own days' moves a creature remembers
 
 class Random {                    // a small random number generator (mulberry32), written identically in Python
   constructor(seed) { this.state = seed >>> 0; }
@@ -428,6 +437,8 @@ class World {
       inherited: 0,                                    // how much of its first sugar came from whoever it replaced
       stay: this.cap[square] >= 3 ? 1 : 0,             // days in a row on rich ground (see share_by)
       watch: null,                                     // a lookout's purpose: [step east, step south, day it set out]
+      path: [],                                        // its last moves, newest last: [steps east, steps south], [0, 0] for a day it stayed put
+      notes: new Map(),                                // what it knows of others it has come across, by id: see World.note
       tip: null };                                     // remembered advice: [steps east, steps south, sugar promised], from where it stands
     this.at[square] = c;
     this.creatures.push(c);
@@ -571,6 +582,52 @@ class World {
     events.get(friend.id).got += e.gave;
   }
 
+  /* ---- memory */
+  /* What c remembers of o. A blank page if they're new to each other. */
+  note(c, o) {
+    if (!c.notes.has(o.id)) c.notes.set(o.id, {
+      days: 0,                                         // days c has had it in sight
+      struggling: 0,                                   // and how many of those it looked close to running out
+      sees: 1,                                         // it can see at least this far, going by what it has said
+      most: null,                                      // and no further than this. null: no idea
+      last: c.age });                                  // how old c was when it last came across it
+    return c.notes.get(o.id);
+  }
+
+  /* Once a day, after moving: note who is in sight and how they look. */
+  look_round(c) {
+    const n = this.config.size, row = i => Math.floor(i / n), vision = this.config.ban_sight ? 1 : c.vision;
+    for (const o of this.creatures)
+      if (o !== c && this.at[o.square] === o && this.in_sight(o.square % n - c.square % n, row(o.square) - row(c.square), vision)) {
+        const page = this.note(c, o);
+        page.days++;
+        if (World.days_left(o) < this.config.fine_from) page.struggling++;
+        page.last = c.age;
+      }
+  }
+
+  /* How far you must be able to see to see a square this many steps away. null: no eyesight would do. */
+  sight_needed(east, south) {
+    if (this.config.view === 'cross' && east && south) return null;
+    let needed = 1;
+    while (!this.in_sight(east, south, needed)) needed++;
+    return needed;
+  }
+
+  /* c told o about a square, and o either said it could see it already or didn't. Both learn a little about the other's eyes. */
+  learn(c, o, goal, can_see) {
+    const n = this.config.size, row = i => Math.floor(i / n);
+    const told = this.note(c, o), heard = this.note(o, c);
+    told.last = c.age; heard.last = o.age;
+    let needed = this.sight_needed(goal[0] - c.square % n, goal[1] - row(c.square));
+    heard.sees = Math.max(heard.sees, needed);         // c must be able to see what it's talking about
+    needed = this.sight_needed(goal[0] - o.square % n, goal[1] - row(o.square));
+    if (this.config.thanks && needed) {
+      if (can_see) told.sees = Math.max(told.sees, needed);
+      else told.most = told.most === null ? needed - 1 : Math.min(told.most, needed - 1);
+    }
+  }
+
   /* ---- talking */
   static days_left(c) { return c.sugar / c.metabolism; }     // how long its sugar would last if it found no more
 
@@ -609,8 +666,13 @@ class World {
       listeners = near; goal = this.best_for(c, vision, n * 2, known, false);
     } else {
       const o = near.length === 1 ? near[0] : this.voices.pick(near);
-      const [eyes, lasts] = config.talk === 'struggling' ? [1, World.days_left(o)]     // everyone can see one square, so it assumes no more than that
+      let [eyes, lasts] = config.talk === 'struggling' ? [1, World.days_left(o)]     // everyone can see one square, so it assumes no more than that
         : config.fitted ? [o.vision, World.days_left(o)] : [c.vision, o.sugar / c.metabolism];
+      if (config.thanks && c.notes.has(o.id)) {        // it goes by what o has said before
+        const page = c.notes.get(o.id);
+        eyes = Math.max(eyes, page.sees);
+        if (page.most !== null) eyes = Math.min(eyes, page.most);
+      }
       listeners = [o]; goal = this.best_for(o, config.ban_sight ? 1 : eyes, lasts, known, true);
     }
     if (!goal) return;
@@ -620,7 +682,10 @@ class World {
       const kept = !o.tip || sugar >= o.tip[2];
       if (kept) o.tip = tip;
       events.get(c.id).told.push(o.id);
-      events.get(o.id).heard.push({ who: c.id, goal: goal[1] * n + goal[0], east: tip[0], south: tip[1], sugar, kept });
+      const can_see = this.in_sight(tip[0], tip[1], config.ban_sight ? 1 : o.vision);
+      if (config.memory || config.thanks) this.learn(c, o, goal, can_see);
+      events.get(o.id).heard.push({ who: c.id, goal: goal[1] * n + goal[0], east: tip[0], south: tip[1], sugar, kept,
+        thanks: config.thanks && can_see });           // did it say "I can see it, thank you"?
     }
   }
 
@@ -670,6 +735,7 @@ class World {
       }
       const same = e.end === c.square;
       if (c.tip) c.tip = [c.tip[0] - (e.end % n - c.square % n), c.tip[1] - (row(e.end) - row(c.square)), c.tip[2]];   // count off the steps
+      if (config.memory || config.thanks) c.path = [...c.path, [e.end % n - c.square % n, row(e.end) - row(c.square)]].slice(-STEPS_KEPT);
       this.at[c.square] = null;
       this.at[e.end] = c;
       c.square = e.end;
@@ -693,6 +759,7 @@ class World {
           && Math.abs(o.square % n - c.square % n) + Math.abs(row(o.square) - row(c.square)) <= 3);
         if (needy.length) this.give(c, needy.reduce((a, b) => b.sugar < a.sugar ? b : a), events);
       }
+      if (config.memory || config.thanks) this.look_round(c);
       if (config.talk !== 'off') this.speak(c, events);
       // burn
       e.burned = Math.min(c.metabolism, c.sugar);
@@ -1277,16 +1344,27 @@ function details() {                         // the box about one creature
     const told = a.told.map(id => lives.get(id)), first = a.heard[0], others = a.heard.length - 1;
     const said = told.length ? told[0].last.heard?.find(h => h.who === c.id) : null;
     put('dTold', gone ? '\u2013' : t < SPEAK ? '\u2026' : said ? `${called(told[0].last.creature)} about ${said.sugar} sugar` : 'nobody');
-    put('dHeard', gone ? '\u2013' : t < SPEAK ? '\u2026' : first ? `${first.sugar} sugar, ${steps(first.east, first.south)}, from ${called(lives.get(first.who).last.creature)}${others ? ` (and ${others} more)` : ''}` : 'nothing');
+    put('dHeard', gone ? '\u2013' : t < SPEAK ? '\u2026' : first ? `${first.sugar} sugar, ${steps(first.east, first.south)}, from ${called(lives.get(first.who).last.creature)}${first.thanks ? ', and said thanks' : ''}${others ? ` (and ${others} more)` : ''}` : 'nothing');
     const [east, south, sugar] = a.mind ?? [];
     put('dMind', gone ? '\u2013' : a.watching ? 'keeping watch, not after tips' : !a.mind ? 'no tips in mind' : a.followed ? `going for ${sugar} sugar, ${steps(east, south)}`
       : world.in_sight(east, south, eyes(c)) ? 'can see for itself' : `not going for ${sugar} sugar, ${steps(east, south)}`);
   }
+  $('who').classList.toggle('blank', !world.config.thanks);
+  if (world.config.thanks) put('dKnows', gone ? '\u2013' : t < REPLY ? '\u2026' : knows(c));
   const life = picked, line = evening ? life.sugar : life.sugar.slice(0, -1), most = Math.max(...life.sugar, 1);
   const points = line.map((v, i) => `${(100 * i / Math.max(1, life.sugar.length - 1)).toFixed(1)},${(39 - 37 * v / most).toFixed(1)}`).join(' ');
   const drawn = $('life').firstElementChild;
   if (drawn.getAttribute('points') !== points) drawn.setAttribute('points', points);
   put('lifeNote', `Sugar since day ${life.from}. Most so far: ${amount(Math.max(...line))}`);
+}
+/* What a creature remembers of the others: how many, and the one it has had in sight for most days. */
+function knows(c) {
+  let best = null;
+  for (const [id, page] of c.notes) if (page.days && (!best || page.days > best.page.days)) best = { id, page };
+  if (!best) return 'nobody yet';
+  const { days, struggling, sees, most } = best.page, other = lives.get(best.id)?.last.creature;
+  const sight = sees === most ? `sees ${sees}` : sees > 1 ? `sees ${sees} or more` : most ? `sees ${most} or less` : '';
+  return `${c.notes.size} other${c.notes.size === 1 ? '' : 's'}. Best, ${other ? called(other) : `No. ${best.id}`}: in sight ${days} day${days === 1 ? '' : 's'}${struggling ? `, short of sugar on ${struggling}` : ''}${sight ? `, ${sight}` : ''}`;
 }
 /* ---- diaries. A small language model wrote them in advance, after the world had run and from what really happened
    (voices.py). They belong to one world under one set of rules: the usual ones, or those with a wealth tax ("26 tax 0.05"). */
@@ -1336,7 +1414,7 @@ const steps = (east, south) => [east && `${Math.abs(east)} ${east > 0 ? 'east' :
 
 /* ---- speech and thoughts. An arrow always points from whoever is under it towards the sugar,
    and the little cubes are how much is promised there. */
-const SPEAK = .66, spare = [];
+const SPEAK = .66, REPLY = .8, spare = [];      // when in the day a tip is given, and answered
 let used = 0;
 function bubble(p, square, sugar, kind, grow) {
   const c = p.a.creature, dx = square % N + .5 - p.x, dz = Math.floor(square / N) + .5 - p.z;
@@ -1365,7 +1443,9 @@ function chatter() {
       const goal = a.start + a.mind[1] * N + a.mind[0];
       bubble(p, goal, a.mind[2], a.followed ? 'think' : 'think no', ease(phase(t, 0, .06)) * (1 - ease(phase(t, .44, .5))));
     }
-    if (a.told.length && t > SPEAK) {
+    const polite = t > REPLY && a.heard?.some(h => h.thanks);
+    if (polite) bubble(p, a.end, 0, 'ta', ease(phase(t, REPLY, REPLY + .04)));
+    else if (a.told.length && t > SPEAK) {
       const to = lives.get(a.told[0]).last, said = to.heard.find(h => h.who === id);     // faint if it's no news to the listener
       if (said) bubble(p, said.goal, said.sugar, world.in_sight(said.east, said.south, eyes(to.creature)) ? 'known' : '', ease(phase(t, SPEAK, SPEAK + .04)));
     }
@@ -1591,7 +1671,7 @@ $('talk').onclick = () => { custom.talk = talking ? 'off' : ISLAND.talk; showRul
 const form = $('rules').elements;
 function showRules() {                       // make the controls agree with the settings
   const now = { ...CONFIG, ...ISLAND, ...custom };
-  for (const k of ['tax', 'share', 'ban_sight', 'box_six', 'lookouts']) form[k].checked = now[k];
+  for (const k of ['tax', 'share', 'ban_sight', 'box_six', 'lookouts', 'thanks']) form[k].checked = now[k];
   form.young.checked = now.estate === 'young'; form.talk.checked = now.talk !== 'off';
   form.circle.checked = now.view === 'circle'; form.wild.checked = now.wild > 0;
   form.movement.value = now.movement;
@@ -1600,6 +1680,7 @@ function showRules() {                       // make the controls agree with the
   for (const o of form.lookout_home.options) o.disabled = +o.value >= now.lookout_days;       // it can't go home before it sets out
   form.tax_rate.disabled = !now.tax;
   form.lookout_days.disabled = form.lookout_home.disabled = !now.lookouts;
+  form.thanks.disabled = now.talk === 'off';
   form.jump_cost.disabled = now.movement !== 'jump';
 }
 const watchAt = days => ({ lookout_days: days, lookout_home: days / 2 });        // go on watch with this many days of sugar, and home at half
@@ -1611,7 +1692,7 @@ $('rules').onchange = e => {
   }
   custom = { talk: form.talk.checked ? ISLAND.talk : 'off', estate: form.young.checked ? 'young' : 'child',
     view: form.circle.checked ? 'circle' : 'cross', wild: form.wild.checked ? ISLAND.wild : 0, movement: form.movement.value };
-  for (const k of ['tax', 'share', 'ban_sight', 'box_six', 'lookouts']) custom[k] = form[k].checked;
+  for (const k of ['tax', 'share', 'ban_sight', 'box_six', 'lookouts', 'thanks']) custom[k] = form[k].checked;
   for (const k of ['tax_rate', 'lookout_days', 'lookout_home', 'jump_cost', 'regrow']) custom[k] = +form[k].value;
   if (custom.lookout_home >= custom.lookout_days) custom.lookout_home = custom.lookout_days / 2;
   showRules(); begin(world.seed);

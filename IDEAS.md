@@ -395,3 +395,19 @@ Predictions for steps 1 and 2 are in `PREDICTIONS.md`.
   - *Top everyone up to 15, then share the rest among the poorest quarter:* the jackpot goes, but nothing else changes (31.70 starve instead of 31.69).
   - *Fill from the bottom* (raise the poorest until they level with the next, and so on): 21.25 starve instead of 31.69 (-10.45, ±0.56), and Pim reaches 100 in 81% of worlds instead of 68%. But the Gini on day 100 is higher,
     0.18 instead of 0.09. Likely reason, not tested: it keeps alive creatures on poor ground, who stay poor, where before they starved and were replaced.
+- **Tax and inheritance over 2,000 days** (Edward's comparison in the notebook, 30 December 2026; taken further here). Basic rules, 140 creatures, 5% tax. "No rules" already has children inheriting (`estate="child"` is the default),
+  so his "no inheritance" row changed two things at once. All six combinations, same 24 worlds, starved per world (95% range about ±35 to ±45):
+
+  | Estates | No tax | 5% tax |
+  |---|---|---|
+  | Lost | 3,392 | 1,293 |
+  | To the child | 1,178 | 596 |
+  | Shared among the young | 637 | 260 |
+
+  - The tax still at least halves starvation whoever inherits, but over 2,000 days inheritance matters as much or more. Over the first 100 days the tax matters more.
+  - Sharing estates among the young, with no tax, does about as well as the tax with children inheriting (637 and 596).
+
+- **What the creatures' memory could be used for** (30 December 2026; `memory` and `thanks` are built, the rest isn't):
+  - noticing they are going in circles: the last 20 moves add up to nearly nothing (Edward)
+  - telling the diaries "I have seen No. 39 on five days, and it was short of sugar every time" (Edward: not yet)
+  - learning whose "east" is whose, once tips can go wrong

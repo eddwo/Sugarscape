@@ -66,6 +66,14 @@ order, run `update_island.py`, then `test_match.py`.
 - Lookouts: after a starvation, those who see 4 or more and have 80 days of sugar in hand go on watch, and give a
   box of six a day. They go home below 40 days, or after five days with nobody starving.
 
+**Memory and thanks** (Edward's idea, 30 December 2026), both off by default, on the island too:
+- `memory`: each creature keeps its own last 20 moves (`path`, as steps, never a position) and a page on everyone it has come across (`notes`): days in sight, days it looked
+  short of sugar, how far it must be able to see (`sees` to `most`), and how old the note-keeper was when it last came across it. Changes nothing by itself.
+- `thanks`: a listener who can already see the sugar says "I can see it, thank you", and the teller goes by that next time. Keeps the same notes.
+  Without it, a teller assumes everyone sees one square. Nobody is ever told another's eyesight: they work it out from tips, and in 200 worlds no page was wrong.
+- 200 island worlds: tips about sugar already in sight fall from 80% to 30%, but 1.8 more starve (±1.1), reason not known. So it's about manners, not survival.
+- On the page: "Saying thanks" in Settings, a reply bubble, and a "Knows" line. The diaries don't fit a world with it on, and the diary facts don't use the memory yet.
+
 A visitor can change most of these in the page's Settings window. That affects only their own screen, and every change
 starts the same world again from day 1. The page opens on world 26.
 

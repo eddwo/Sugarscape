@@ -61,6 +61,9 @@ class Config:
     heed: str = "always"            # when a listener follows a tip that promises more than it can see: "always",
                                     # "afford" (its sugar would last the walk), "content" (only if what it can see
                                     # won't cover what it burns) or "both"
+    # memory: what each creature has noticed for itself. It's never told where it is, or anyone's eyesight or appetite
+    memory: bool = False            # keep notes on its own last steps and on everyone it has seen. Changes nothing by itself
+    thanks: bool = False            # a listener says so if it can already see the sugar, and the teller remembers (keeps notes too)
     # lookouts: a rich, far-sighted creature that reads of starvation in the paper goes to watch over the bare land
     lookouts: bool = False
     lookout_top: float = 0.10       # it must be among this share of the richest
@@ -75,6 +78,9 @@ CHOICES = {"view": ("cross", "circle"), "notice": ("earshot", "sight"), "movemen
            "estate": ("child", "young", "lost"), "share_by": ("square", "hill"),
            "talk": ("off", "announce", "one", "poorer", "struggling"),
            "heed": ("always", "afford", "content", "both")}
+
+
+STEPS_KEPT = 20                     # how many of its own days' moves a creature remembers
 
 
 class Random:
@@ -114,6 +120,9 @@ class Creature:
         self.inherited = 0          # how much of its first sugar came from whoever it replaced
         self.stay = 0               # days in a row on rich ground (see share_by)
         self.tip = None             # remembered advice: (steps east, steps south, sugar promised), from where it stands
+
+        self.path = []              # its last moves, newest last: (steps east, steps south), (0, 0) for a day it stayed put
+        self.notes = {}             # what it knows of others it has come across, by id: see World.note
 
         self.watch = None           # a lookout's purpose: (step east, step south, day it set out)
 
@@ -339,6 +348,50 @@ class World:
         friend.sugar += e.gave
         events[friend.id].got += e.gave
 
+    # ---- memory
+    def note(self, c, o):
+        """What c remembers of o. A blank page if they're new to each other."""
+        if o.id not in c.notes:
+            c.notes[o.id] = {"days": 0,          # days c has had it in sight
+                             "struggling": 0,    # and how many of those it looked close to running out
+                             "sees": 1,          # it can see at least this far, going by what it has said
+                             "most": None,       # and no further than this. None: no idea
+                             "last": c.age}      # how old c was when it last came across it
+        return c.notes[o.id]
+
+    def look_round(self, c):
+        """Once a day, after moving: note who is in sight and how they look."""
+        n, vision = self.config.size, 1 if self.config.ban_sight else c.vision
+        for o in self.creatures:
+            if o is not c and self.at[o.square] is o and self.in_sight(o.square % n - c.square % n, o.square // n - c.square // n, vision):
+                page = self.note(c, o)
+                page["days"] += 1
+                page["struggling"] += o.days_left() < self.config.fine_from
+                page["last"] = c.age
+
+    def sight_needed(self, east, south):
+        """How far you must be able to see to see a square this many steps away. None: no eyesight would do."""
+        if self.config.view == "cross" and east and south:
+            return None
+        needed = 1
+        while not self.in_sight(east, south, needed):
+            needed += 1
+        return needed
+
+    def learn(self, c, o, goal, can_see):
+        """c told o about a square, and o either said it could see it already or didn't. Both learn a little about the other's eyes."""
+        n = self.config.size
+        told, heard = self.note(c, o), self.note(o, c)
+        told["last"], heard["last"] = c.age, o.age
+        needed = self.sight_needed(goal[0] - c.square % n, goal[1] - c.square // n)
+        heard["sees"] = max(heard["sees"], needed)               # c must be able to see what it's talking about
+        needed = self.sight_needed(goal[0] - o.square % n, goal[1] - o.square // n)
+        if self.config.thanks and needed:
+            if can_see:
+                told["sees"] = max(told["sees"], needed)
+            else:
+                told["most"] = needed - 1 if told["most"] is None else min(told["most"], needed - 1)
+
     # ---- talking
     def worth_it(self, c, east, south, in_view):
         """Does this creature think a tip is worth following? If not, it still remembers it."""
@@ -382,6 +435,11 @@ class World:
                 eyes, lasts = o.vision, o.days_left()
             else:
                 eyes, lasts = c.vision, o.sugar / c.metabolism
+            if config.thanks and o.id in c.notes:      # it goes by what o has said before
+                page = c.notes[o.id]
+                eyes = max(eyes, page["sees"])
+                if page["most"] is not None:
+                    eyes = min(eyes, page["most"])
             listeners, goal = [o], self.best_for(o, 1 if config.ban_sight else eyes, lasts, known, True)
         if goal is None:
             return
@@ -392,7 +450,11 @@ class World:
             if kept:
                 o.tip = tip
             events[c.id].told.append(o.id)
-            events[o.id].heard.append({"who": c.id, "goal": goal[1] * n + goal[0], "east": tip[0], "south": tip[1], "sugar": sugar, "kept": kept})
+            can_see = self.in_sight(tip[0], tip[1], 1 if config.ban_sight else o.vision)
+            if config.memory or config.thanks:
+                self.learn(c, o, goal, can_see)
+            events[o.id].heard.append({"who": c.id, "goal": goal[1] * n + goal[0], "east": tip[0], "south": tip[1], "sugar": sugar, "kept": kept,
+                                       "thanks": config.thanks and can_see})      # did it say "I can see it, thank you"?
 
     def best_for(self, o, eyes, lasts, known, only_news):
         """The richest of these squares that o could reach in the days it lasts, then the nearest, then at random.
@@ -442,6 +504,8 @@ class World:
             same = e.end == c.square
             if c.tip:                                  # count off the steps
                 c.tip = (c.tip[0] - (e.end % n - c.square % n), c.tip[1] - (e.end // n - c.square // n), c.tip[2])
+            if config.memory or config.thanks:
+                c.path = [*c.path, (e.end % n - c.square % n, e.end // n - c.square // n)][-STEPS_KEPT:]
             self.at[c.square] = None
             self.at[e.end] = c
             c.square = e.end
@@ -470,6 +534,8 @@ class World:
                          and abs(o.square % n - c.square % n) + abs(o.square // n - c.square // n) <= 3]
                 if needy:
                     self.give(c, min(needy, key=lambda o: o.sugar), events)
+            if config.memory or config.thanks:
+                self.look_round(c)
             if config.talk != "off":
                 self.speak(c, events)
             # burn
