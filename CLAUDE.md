@@ -369,9 +369,10 @@ facts in the first person; the model writes eight versions; checks throw some ou
   The Tax button shows or hides it. `Audited` in the page notes the figures without changing the world, as `Watched` does for the receipt, and the threshold means the same as there. Same figures as Python in 12 worlds, 1,160 taxed days.
   - What it showed: when just one creature has less than 15, it gets everything that was taken. 60 worlds at 5%: 213 of 5,789 taxed days, about 21 sugar each time. That lifts it from poorest past about 33 of the other 49 (25 worlds, 75 times; never fewer than 22).
 - Worlds 1, 28 and 29 were written by Edward on 29 December 2026. Settings has a box for a world's number, with a button for each world that has diaries.
+- **Whose gravestone?** (Edward's idea, 30 December 2026): pointing at a small gravestone on the page, or tapping it, shows whose it is, the day, the cause and the age. The creatures aren't told: their facts still say only "a gravestone".
 - **Read aloud** (Edward's idea, 30 December 2026, a trial): a button in the diary box reads the entry on show in one of Claude's four voices (`VOICES` in the page). It appears only where the page declares `tts`, which
   so far is just a private copy, <https://claude.ai/artifact/NRstkMZUnAo2KyjhC7TQoZ>. The public page doesn't declare it, so the button stays hidden there. It uses the listener's own allowance, and people outside
-  Edward's account are never offered it. Edward tried it the same day and it worked.
+  Edward's account are never offered it. Edward tried it the same day and it worked. "Rounded" made Pim sound foreign, so Pim has "glassy", a little faster than No. 28.
 - Vera and Pim die of old age on day 100, so diaries beyond that would need new speakers.
 
 Start with the base model and a good opening prompt per character. Only then train adapters.

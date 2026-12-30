@@ -144,6 +144,8 @@ h2 .fold:hover{background:none;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){#bars i::before{transition:none}}
 #tagVera{background:var(--vera)}#tagPim{background:var(--pim)}#tagPicked{background:#6552a8}
 #view~.tag.rest{background:#5b6478;border-color:#dfe4ee}
+#tagStone{padding:2px 8px 3px;font:12px/1.35 Verdana,sans-serif;text-align:center;white-space:pre-line}
+#tagStone::first-line{font-weight:700}
 #fail{position:fixed;inset:auto 12px 50%;padding:16px;margin:auto;max-width:520px}
 @media(max-width:639px){#right{top:68px}#news{width:calc(100vw - 24px);line-height:1.3}#tax{width:calc(100vw - 24px)}#who{position:fixed;left:12px;bottom:calc(var(--bar,116px) + 16px);width:min(300px,calc(100vw - 24px))}#life,#lifeNote,.extra{display:none}#diary{min-height:0;max-height:10.8em}#entry{font-size:14px;line-height:1.3}}
 @media(min-width:640px) and (max-height:560px){#life,#lifeNote,.extra{display:none}#diary{min-height:0;max-height:10.8em}#entry{font-size:14px;line-height:1.3}}
@@ -154,6 +156,7 @@ h2 .fold:hover{background:none;text-decoration:underline}
 <canvas id="view" aria-label="An island seen at an angle, with creatures walking over two terraced hills"></canvas>
 <div class="tag" id="tagVera" hidden>Vera</div>
 <div class="tag" id="tagPim" hidden>Pim</div>
+<div class="tag rest" id="tagStone" role="status" hidden></div>
 <div class="tag" id="tagPicked" hidden></div>
 <div id="bubbles" aria-hidden="true"></div>
 <div id="left">
@@ -1145,6 +1148,7 @@ function begin(seed) {
   talking = now.talk !== 'off'; watching = now.lookouts; record = 0;
   world = new Audited(now, seed);
   paintWild();
+  tapped = null;
   yaws = new Map(); lives = new Map(); stones = []; t = 0; stopped = false; follow = true;
   $('fail').hidden = true; $('number').value = seed; put('noWorld', '');
   if (reading) voice?.stop().catch(() => {});      // the box it's read from is about to change
@@ -1215,7 +1219,7 @@ function scene() {
     if (s.name) slab(.78, .46, .46, .03, s.name === 'Pim' ? C.pim : C.vera, .12);
     slab(.36, .46, .08, .03, C.stoneDark, .12);
     if (!s.name) slab(.62, .46, .08, .03, C.stoneDark, .12);
-    s.top = y + 1.25 * k;
+    s.top = y + 1.25 * k; s.middle = y + .62 * k;
   }
   for (let k = 0; k < 32; k++) {             // little waves
     const r = k * 2.4, side = k % 4, off = -BEACH - 2.3 - (k * 37 % 5) * .9, along = (r * 3.1 + clock * .00025 * (1 + k % 3)) % (N + 10) - 5;
@@ -1416,7 +1420,7 @@ function diary(evening) {                    // tonight's entry once the day is 
 }
 /* ---- reading a diary aloud, in one of Claude's voices. Only offered on claude.ai, where the page declares "tts", and to the page's
    own account; it counts towards the listener's allowance. Everywhere else the button stays hidden. */
-const VOICES = [['airy'], ['rounded'], ['buttery'], ['glassy'], ['buttery', .85]];        // Vera, Pim, then the others who write, by number
+const VOICES = [['airy'], ['glassy', 1.12], ['buttery'], ['glassy'], ['buttery', .85]];        // Vera, Pim, then the others who write, by number
 let voice = null, reading = false, tired = 0;
 function aloud() {
   const words = writing && !$('diary').hidden && !$('entry').classList.contains('none');
@@ -1560,6 +1564,28 @@ function words() {
     }
   }
 }
+/* ---- whose gravestone is it? The small ones have no label until you point at one, or tap it. */
+let mouse = null, tapped = null;             // where the mouse is over the land, and the stone last tapped: [square, creature]
+const stoneSpot = s => ({ x: s.square % N + .24, z: Math.floor(s.square / N) + .24 });
+function stoneNear(x, y, reach) {            // the nearest small stone, and how far off it is
+  let best = null, near = reach;
+  for (const s of stones) if (!s.name && s.middle !== undefined) {
+    const [a, b] = onPage(stoneSpot(s), s.middle), d = Math.hypot(a - x, b - y);
+    if (d < near) { near = d; best = s; }
+  }
+  return [best, near];
+}
+function epitaph() {
+  const pointing = mouse && !drag ? stoneNear(mouse[0], mouse[1], Math.max(12, ZOOMS[zoom].w * .28))[0] : null;
+  const s = pointing ?? (tapped && stones.find(o => o.square === tapped[0] && o.id === tapped[1])), life = s && lives.get(s.id);
+  canvas.style.cursor = pointing ? 'help' : '';
+  $('tagStone').hidden = !life;
+  if (!life) return;
+  const { creature, died } = life.last, days = creature.age;
+  put('tagStone', `${called(creature)}, day ${s.day}\n${died === 'starved' ? 'starved' : 'old age'}, after ${days} day${days === 1 ? '' : 's'}`);
+  const [x, y] = onPage(stoneSpot(s), s.top);
+  $('tagStone').style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-115%)`;
+}
 /* ---- the wealth chart: everyone alive this morning, from poorest to richest.
    The pale part of a bar is what they inherited. Spending comes out of their own gatherings first,
    so anyone with less than they started with shows as all pale. */
@@ -1660,7 +1686,7 @@ function frame(now) {
     const to = toScreen(p.x, p.y + .4, p.z), k = 1 - Math.exp(-dt * .005);
     cam = cam.map((v, i) => mix(v, to[i], k));
   }
-  words(); chart(); draw();
+  words(); epitaph(); chart(); draw();
   requestAnimationFrame(frame);
 }
 
@@ -1755,7 +1781,9 @@ const pan = (dx, dy) => {
 };
 let drag = null;
 canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, far: 0 }; });
+canvas.addEventListener('pointerleave', () => mouse = null);
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') mouse = [e.clientX, e.clientY];
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
@@ -1768,6 +1796,10 @@ canvas.addEventListener('pointerup', e => {
       const [x, y] = onPage(p, (p.y + p.head) / 2), d = Math.hypot(x - e.clientX, y - e.clientY);
       if (d < near) { near = d; best = id; }
     }
+    const [stone] = e.pointerType === 'mouse' ? [] : stoneNear(e.clientX, e.clientY, Math.min(near, Math.max(20, ZOOMS[zoom].w * .4)));
+    const again = stone && tapped && tapped[1] === stone.id;
+    tapped = stone && !again ? [stone.square, stone.id] : null;      // a finger can't hover, so a tap shows the label, and another puts it away
+    if (stone) best = null;
     if (best !== null) { pick(best); follow = true; buttons(); }     // tapping empty ground changes nothing
   }
   drag = null;
