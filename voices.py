@@ -402,6 +402,8 @@ def pick(rows, day_facts, toss):
 
 
 class Writer:
+    prompt, not_to_copy, most_sentences = map(staticmethod, (prompt, not_to_copy, most_sentences))      # letters.py has its own
+
     def __init__(self, args):
         sys.path.insert(0, str(HERE / "Golfball+LoRA_Experiments"))
         import lora_author                      # reused: it loads the model onto the graphics card
@@ -414,7 +416,7 @@ class Writer:
         """Stops the model as it writes from using any four tokens in a row out of the examples or the opening,
         unless they are in today's facts too."""
         banned = {}
-        for example in not_to_copy(speaker):
+        for example in self.not_to_copy(speaker):
             for part in re.split(r"No\. \d+|\d+", example):          # names and numbers are fine to use
                 ids = self.tok(" " + part.strip())["input_ids"]
                 for i in range(len(ids) - 3):
@@ -443,9 +445,9 @@ class Writer:
         at its full size first: left to grow, two overflow a 6 GB card and crawl. Three don't fit at all."""
         torch, tok, tries, end = self.torch, self.tok, self.args.tries, self.tok.eos_token_id
         from transformers import StaticCache
-        most = [most_sentences(speaker) for speaker, _ in jobs]
+        most = [self.most_sentences(speaker) for speaker, _ in jobs]
         steps = 24 * max(most)
-        prompts = [tok(prompt(*job))["input_ids"] for job in jobs]
+        prompts = [tok(self.prompt(*job))["input_ids"] for job in jobs]
         start = max(map(len, prompts))
         blocks = [self.no_copying(*job, 0)[0] for job in jobs]
         torch.manual_seed(seed)
@@ -501,8 +503,8 @@ class Writer:
         """How much the facts helped: bits saved by knowing this day, compared with being told nothing about it.
         High means it could only be about today. Near zero means it would do for any day.
         Second number: how unnatural the model finds it, in bits a word."""
-        told = self.surprise(prompt(speaker, day_facts), texts)
-        untold = self.surprise(prompt(speaker, "A day on the island."), texts)
+        told = self.surprise(self.prompt(speaker, day_facts), texts)
+        untold = self.surprise(self.prompt(speaker, "A day on the island."), texts)
         return [(round(b - a, 1), round(a / len(t.split()), 1)) for a, b, t in zip(told, untold, texts)]
 
     def write(self, speaker, day_facts, seed, written, toss=False):

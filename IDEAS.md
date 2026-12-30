@@ -387,3 +387,6 @@ Two creatures side by side, one line each. The simulation decides what was meant
 - An adapter for each creature, and the key test: give Vera's adapter Pim's empty stomach.
 
 Predictions for steps 1 and 2 are in `PREDICTIONS.md`.
+
+- **Let them look things up** (Edward's idea, 30 December 2026): each creature could ask the program questions about the world, by tool calls. A small start: once a day, one creature picks from a short menu of questions
+  it could answer by looking or asking. Many turns of thinking would need far more graphics card than this one.

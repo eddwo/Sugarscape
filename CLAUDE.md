@@ -41,7 +41,8 @@ Sources it grew from:
 | `experiments.py`, `sugarscape_lab.ipynb` | Compare rules over many worlds in parallel, follow one creature, open an island world by number, read diaries from the database into pandas (`read_diaries`). |
 | `voices.py`, `voices/`, `diaries/` | Stage 3: five creatures' diaries by the bare model. `voices/<name>.md` is each one's opening and examples (edited by Edward: don't overwrite); results go in `diaries/`. |
 | `headlines.py`, `voices/paper.md` | Headlines for the island's newspaper: the numbers pick the newsworthy mornings, the model finds the words. Kept in a second table, `headlines`, in `diaries.db`. |
-| `update_diaries.py` | Copies the chosen diaries and headlines from `diaries/diaries.db` into the island page. |
+| `letters.py`, `voices/letters.md` | Letters to the newspaper from the five diarists: the numbers pick who writes, when and what about, the model finds the words. Third table, `letters`. |
+| `update_diaries.py` | Copies the chosen diaries, headlines and letters from `diaries/diaries.db` into the island page. |
 | `sugarscape.ipynb` | The first simulation (by Sonnet 5.6). Kept as it was; `world.py` reproduces its results. |
 | `the_committee_for_fairness_a_sugarscape_simulation.html` | Interactive page (by Gemini). Good look and controls; sight halos, rule switches, click to inspect. |
 | `think_complexity_sugarscape.ipynb` | Allen Downey's Sugarscape (MIT License), runnable on its own, with Vera and Pim added. An independent check on ours. |
@@ -326,6 +327,20 @@ facts in the first person; the model writes eight versions; checks throw some ou
   - The paper's numbers are printed underneath, so its checks are stricter than the diaries': "50 Days of Starving" (it was 50 creatures) and "A Century of Starving" (25) got through at first.
     Oddness is still welcome. Some still aren't strictly true ("The Counting Was Wrong").
   - **Only one program at a time on the graphics card.** Headlines started while a world was being written overfilled it, and both crawled.
+- **Letters to the newspaper** (Gemini's idea, passed on by Edward, 30 December 2026): `letters.py`, shown at the bottom of the Island News until the next one. Two or three sentences.
+  - Something must have happened to that creature: a neighbour starved, nearly empty for the first time, first taxed, first given or giving sugar, 25, 50 or 75 days with nobody beside it, and so on (`moments`).
+    At least five days apart. Each further letter by the same creature, or on the same subject, counts for less, so nobody takes over the page. That makes 6 to 11 a world.
+  - The signature ("No. 28, the hillside") comes from the program. Every letter's facts were checked against the daily records in 28 runs, with and without the tax: none wrong.
+  - Everybody reads all the examples in `voices/letters.md`, their own last, then the opening of their own diary file. The examples were drafted by Claude for Edward to edit.
+  - Sixteen versions at once overfilled the card, so it writes eight, twice.
+  - Pim's "I am writing this quickly... waving" example was copied into about ten of 68 letters. Reworded, with two more hungry examples: none.
+  - **Letters answer letters** (Edward chose this, 30 December 2026): after its own news, each writer is shown the letter printed before its own, unless it wrote that one itself. It isn't told to answer.
+    `--apart` gives the first way. 19 of 52 name the creature whose letter they read, and many more pick up a phrase. Five examples in `voices/letters.md` show how an answer looks.
+  - The cost: they talk less about their own news, and mistakes get passed along. In World 27 each writer adds a little to the last until No. 106 signs off "I am Vera. I am sure of that now." In World 28 with tax
+    a rumour grows that something was done to No. 36. Nobody was told to mishear: it's the first message loss on the island, and it comes from the model, not from the rules planned for stage 2.
+  - The whole set takes about seven minutes with the card awake. The paper the creatures read (`world.paper`) is numbers only: the diaries don't mention letters.
+- **Keep the laptop's screen on while the model writes.** When it goes dark, even with the lid open, the laptop goes into Modern Standby: programs carry on, but the graphics card was held at 210 MHz of 3,105 and writing took about ten times as long
+  (30 December 2026; Edward worked out why). It isn't heat: the chip read 44 degrees. To check: `nvidia-smi --query-gpu=clocks.sm,temperature.gpu --format=csv`, and Kernel-Power events 506 (entered) and 507 (left) in the System log.
 - **Diaries under a wealth tax** (Edward's idea, 29 December 2026): `--tax 5` on `voices.py --all` and `headlines.py`. Only the tax can change so far. They're kept beside the usual
   ones (`rules` column), and the page shows them only at that rate. `rules_with` in `experiments.py` names the rules; `read_diaries(26, tax=5)` reads them.
   - **Two sets of rules:** `rules_with(5)` is lookouts at 40 days ("tax 0.05 watch 40"); `rules_with(5, watch=80)` is the first version ("tax 0.05"), which the third sketch is based on, so keep those

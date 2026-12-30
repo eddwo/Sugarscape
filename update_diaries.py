@@ -1,4 +1,4 @@
-"""Copies the kept diaries and headlines from diaries/diaries.db into the island page.
+"""Copies the kept diaries, headlines and letters from diaries/diaries.db into the island page.
 
     python update_diaries.py            every world that has been written
     python update_diaries.py 26         just these worlds
@@ -49,12 +49,25 @@ def headlines(only=()):
     return out
 
 
+def letters(only=()):
+    """{world: {morning: [words, who sent it, how it's signed]}}, from the newest set for each world."""
+    db = sqlite3.connect(HERE / "diaries" / "diaries.db")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'letters'").fetchone():
+        return {}
+    newest = {(w, r): recipe for w, r, recipe in db.execute("SELECT world, rules, recipe FROM letters ORDER BY rowid")}
+    out = {}
+    for world, rules, day, recipe, *shown in db.execute("SELECT world, rules, day, recipe, text, creature, signed FROM letters ORDER BY world, rules, day"):
+        if shown[0] and recipe == newest[world, rules] and (not only or world in only):
+            out.setdefault(f"{world} {rules}".strip(), {})[day] = shown
+    return out
+
+
 if __name__ == "__main__":
     only = [int(a) for a in sys.argv[1:]]
     in_order = lambda it: dict(sorted(it.items(), key=lambda pair: (int(pair[0].split()[0]), pair[0])))
-    diaries, news = in_order(chosen(only)), headlines(only)
+    diaries, news, post = in_order(chosen(only)), headlines(only), letters(only)
     old = set_aside(diaries)
-    diaries, news = ({name: it for name, it in sets.items() if name not in old} for sets in (diaries, news))
+    diaries, news, post = ({name: it for name, it in sets.items() if name not in old} for sets in (diaries, news, post))
     page = PAGE.read_text(encoding="utf-8")
     if page.count(START) != 1 or page.count(END) != 1:
         raise SystemExit(f"Couldn't find the two diary markers in {PAGE.name}, so nothing was changed.")
@@ -63,6 +76,7 @@ if __name__ == "__main__":
     pack = lambda it: json.dumps(it, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")      # can't close the script tag
     words = pack(diaries)
     PAGE.write_text(before + START + f'<script type="application/json" id="diaries">{words}</script>\n'
-                    + f'<script type="application/json" id="headlines">{pack(news)}</script>\n' + END + after, encoding="utf-8")
+                    + f'<script type="application/json" id="headlines">{pack(news)}</script>\n'
+                    + f'<script type="application/json" id="letters">{pack(post)}</script>\n' + END + after, encoding="utf-8")
     for world, cast in diaries.items():
-        print(f"World {world}: {sum(map(len, cast.values()))} diaries by {len(cast)} creatures, {len(news.get(world, {}))} headlines, {len(words) / 1000:.0f} KB in all.")
+        print(f"World {world}: {sum(map(len, cast.values()))} diaries by {len(cast)} creatures, {len(news.get(world, {}))} headlines, {len(post.get(world, {}))} letters, {len(words) / 1000:.0f} KB in all.")

@@ -43,6 +43,7 @@ python -c "from world import Config, World; w = World(Config(), 26); [w.step() f
 | Explore in a notebook | `sugarscape_lab.ipynb` | pandas, numpy, matplotlib |
 | Write a world's diaries | `python voices.py --all --world 30` | torch and transformers, and a graphics card with 6 GB |
 | Write headlines | `python headlines.py` | the same |
+| Write letters to the newspaper | `python letters.py` | the same |
 | Put them in the page | `python update_diaries.py` | nothing more |
 
 The diaries were written with Python 3.11, torch 2.15 and transformers 5.26. `Golfball+LoRA_Experiments/` holds earlier scripts, which need text
