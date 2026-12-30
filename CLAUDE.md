@@ -354,6 +354,9 @@ facts in the first person; the model writes eight versions; checks throw some ou
     receipt and 138 of 775 (18%) without. Sounding pleased went from 12% to 22%. The oldest hardly changed (14%, was 15%): mostly it is still asking why. Not a clean test: lookouts also went from 80 days to 40.
   - The creature is told only that "the Committee took some of my sugar" or "gave me some sugar", and for how many days running. Checked true on 24,637 creature-days in 5 worlds.
   - World 26 with 5%: 12 starve in 100 days instead of 50, and the Gini ends at 0.04 instead of 0.40. The oldest, tired one and loner become Nos. 17, 34 and 7.
+- **The tax window** (Edward's idea, 30 December 2026): on the island page, only in a world with the tax. The last eight days: total, how many paid, how many were given a share, and the threshold. Folded, it shows the latest day on one line.
+  The Tax button shows or hides it. `Audited` in the page notes the figures without changing the world, as `Watched` does for the receipt, and the threshold means the same as there. Same figures as Python in 12 worlds, 1,160 taxed days.
+  - What it showed: when just one creature has less than 15, it gets everything that was taken. 60 worlds at 5%: 213 of 5,789 taxed days, about 21 sugar each time. That lifts it from poorest past about 33 of the other 49 (25 worlds, 75 times; never fewer than 22).
 - Worlds 1, 28 and 29 were written by Edward on 29 December 2026. Settings has a box for a world's number, with a button for each world that has diaries.
 - Vera and Pim die of old age on day 100, so diaries beyond that would need new speakers.
 
