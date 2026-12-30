@@ -390,3 +390,8 @@ Predictions for steps 1 and 2 are in `PREDICTIONS.md`.
 
 - **Let them look things up** (Edward's idea, 30 December 2026): each creature could ask the program questions about the world, by tool calls. A small start: once a day, one creature picks from a short menu of questions
   it could answer by looking or asking. Many turns of thinking would need far more graphics card than this one.
+- **The tax jackpot** (Edward and Gemini, 30 December 2026, from the tax window). When only one creature has less than 15, it gets everything taken that day. World 26 at 5%: No. 53 got 23.8 on day 35 and No. 3 got 25.3 on day 37;
+  both paid tax the next day. Two other ways of paying out, tried on worlds 0-199, 100 days, same luck, not built in:
+  - *Top everyone up to 15, then share the rest among the poorest quarter:* the jackpot goes, but nothing else changes (31.70 starve instead of 31.69).
+  - *Fill from the bottom* (raise the poorest until they level with the next, and so on): 21.25 starve instead of 31.69 (-10.45, ±0.56), and Pim reaches 100 in 81% of worlds instead of 68%. But the Gini on day 100 is higher,
+    0.18 instead of 0.09. Likely reason, not tested: it keeps alive creatures on poor ground, who stay poor, where before they starved and were replaced.

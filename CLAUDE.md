@@ -50,6 +50,7 @@ Sources it grew from:
 | `Infographic2.png/.pdf`, `UI Design Ideas.png` | Copilot's poster of the project and its mockup of the settings window. The poster says creatures already speak in their own words; they don't yet. |
 | `Claude Calling Orson - No Sugar From Nowhere.md` | The second sketch, set in world 26. Its facts were checked against the simulation and hold, so if a rule changes, it describes the island as it was on 27 December 2026. |
 | `Claude Calling Orson - Nothing Happened in 60 Days.md` | The third sketch: world 26 twice, with and without a 5% tax, told from the diary database. Checked on 29 December 2026: its database quotes and its numbers hold, except that Vera and No. 7 were 10 steps apart on the first morning (it says never closer than 12). |
+| `Claude Calling Orson - Please Print in Small Letters.md` | The fourth sketch: the receipt, the tax jackpot and the letters (worlds 26, 27 and 28). Checked on 30 December 2026: its quotes from the database and its numbers hold. |
 | `Does Vera only go on watch once.md` | Edward's copy of the conversation that led to `lookout_days`. |
 | `Golfball+LoRA_Experiments/` | Edward's earlier mini-LLM scripts. Working code to reuse, see below. |
 
@@ -338,6 +339,8 @@ facts in the first person; the model writes eight versions; checks throw some ou
     `--apart` gives the first way. 19 of 52 name the creature whose letter they read, and many more pick up a phrase. Five examples in `voices/letters.md` show how an answer looks.
   - The cost: they talk less about their own news, and mistakes get passed along. In World 27 each writer adds a little to the last until No. 106 signs off "I am Vera. I am sure of that now." In World 28 with tax
     a rumour grows that something was done to No. 36. Nobody was told to mishear: it's the first message loss on the island, and it comes from the model, not from the rules planned for stage 2.
+  - **Nobody is told their own name** (guessed by the Claude in the fourth sketch, and right): the prompt says only "I", and the signature is added afterwards. So a writer answering a letter about Vera can take itself for Vera.
+    One line at the top would probably stop it, not tried.
   - The whole set takes about seven minutes with the card awake. The paper the creatures read (`world.paper`) is numbers only: the diaries don't mention letters.
 - **Keep the laptop's screen on while the model writes.** When it goes dark, even with the lid open, the laptop goes into Modern Standby: programs carry on, but the graphics card was held at 210 MHz of 3,105 and writing took about ten times as long
   (30 December 2026; Edward worked out why). It isn't heat: the chip read 44 degrees. To check: `nvidia-smi --query-gpu=clocks.sm,temperature.gpu --format=csv`, and Kernel-Power events 506 (entered) and 507 (left) in the System log.
