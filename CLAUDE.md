@@ -33,7 +33,7 @@ Sources it grew from:
 |---|---|
 | `world.py` | **The rules, and the version that counts.** Plain Python, no graphics, checks itself every day. |
 | `world.js` | The same rules for the browser, line for line. |
-| `test_match.py` | Checks that the two give exactly the same worlds (runs the JavaScript in hidden Edge). |
+| `test_match.py` | Checks that the two give exactly the same worlds (runs the JavaScript in Node.js if it's installed, else in hidden Edge). |
 | `update_island.py` | Copies `world.js` into the island page. |
 | `island_look_test.html` | The island (WebGL), one self-contained file. Also a public artifact: ask Edward before updating it. |
 | `IDEAS.md` | Designs, predictions and full results for stage 2: talking, sight, lookouts, wild sugar, the settings compared. |

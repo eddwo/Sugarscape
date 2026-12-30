@@ -39,7 +39,7 @@ python -c "from world import Config, World; w = World(Config(), 26); [w.step() f
 
 | To do this | Run | Needs |
 |---|---|---|
-| Check Python and JavaScript agree | `python test_match.py` (about four minutes) | Windows with Edge |
+| Check Python and JavaScript agree | `python test_match.py` (about four minutes) | Node.js, or Windows with Edge |
 | Explore in a notebook | `sugarscape_lab.ipynb` | pandas, numpy, matplotlib |
 | Write a world's diaries | `python voices.py --all --world 30` | torch and transformers, and a graphics card with 6 GB |
 | Write headlines | `python headlines.py` | the same |
