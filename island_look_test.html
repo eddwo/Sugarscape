@@ -37,6 +37,8 @@ h1{font:700 22px/1.1 Verdana,sans-serif;margin:0}
 #story{margin:4px 0 8px;min-height:1.35em;font-size:14px}
 #diary{margin:0 0 10px;padding:7px 10px 8px;background:#fff;border-left:4px solid var(--mine);min-height:6.5em;max-height:16em;overflow-y:auto;pointer-events:auto}
 #diary[hidden]{display:none}
+#aloud{float:right;min-width:0;min-height:30px;margin:-3px -4px 2px 8px;padding:2px 8px;font-size:12px}
+#aloud[hidden]{display:none}
 #diary h3{margin:0 0 2px;font:12px/1.35 Verdana,sans-serif;color:#4c5770}
 #entry{margin:0;font:italic 15px/1.4 Georgia,"Times New Roman",serif;overflow-wrap:break-word}
 #entry.none{font:13px/1.4 Verdana,sans-serif}
@@ -159,7 +161,7 @@ h2 .fold:hover{background:none;text-decoration:underline}
   <section id="who" class="panel" aria-label="The creature you chose">
     <h2><button class="fold" aria-expanded="true"><span id="name"></span></button></h2>
     <p id="story"></p>
-    <div id="diary" hidden><h3 id="when2"></h3><p id="entry"></p><div id="writers"></div></div>
+    <div id="diary" hidden><button type="button" id="aloud" hidden>Read aloud</button><h3 id="when2"></h3><p id="entry"></p><div id="writers"></div></div>
     <dl>
       <dt>Sugar</dt><dd id="dSugar"></dd>
       <dt>Wealth</dt><dd id="dPlace"></dd>
@@ -1145,6 +1147,7 @@ function begin(seed) {
   paintWild();
   yaws = new Map(); lives = new Map(); stones = []; t = 0; stopped = false; follow = true;
   $('fail').hidden = true; $('number').value = seed; put('noWorld', '');
+  if (reading) voice?.stop().catch(() => {});      // the box it's read from is about to change
   openDiaries();
   openBooks();
   nextDay();
@@ -1409,7 +1412,29 @@ function diary(evening) {                    // tonight's entry once the day is 
     if (b.textContent !== name) b.textContent = name;
     b.disabled = !life; b.title = life ? '' : 'Not born yet';
   }
+  aloud();
 }
+/* ---- reading a diary aloud, in one of Claude's voices. Only offered on claude.ai, where the page declares "tts", and to the page's
+   own account; it counts towards the listener's allowance. Everywhere else the button stays hidden. */
+const VOICES = [['airy'], ['rounded'], ['buttery'], ['glassy'], ['buttery', .85]];        // Vera, Pim, then the others who write, by number
+let voice = null, reading = false, tired = 0;
+function aloud() {
+  const words = writing && !$('diary').hidden && !$('entry').classList.contains('none');
+  $('aloud').hidden = !voice || !(words || reading);
+  put('aloud', reading ? 'Stop' : performance.now() < tired ? 'Try later' : 'Read aloud');
+}
+$('aloud').onclick = () => {
+  if (reading) { voice.stop().catch(() => {}); return; }
+  const place = Object.keys(writing).indexOf(String(picked.id)), [name, rate = 1] = VOICES[Math.max(0, place) % VOICES.length];
+  voice.speak($('entry').textContent, { voice: name, rate, language: 'en' }).catch(e => {
+    if (e.code === 'not_granted' || e.code === 'unavailable') voice = null;
+    else if (e.code !== 'stopped') tired = performance.now() + 5000;         // too much for now, or it failed
+  });
+};
+window.claude?.use?.('tts').then(found => {
+  voice = found;
+  voice?.onState(({ state }) => { reading = state !== 'idle'; });
+}).catch(() => {});
 const steps = (east, south) => [east && `${Math.abs(east)} ${east > 0 ? 'east' : 'west'}`, south && `${Math.abs(south)} ${south > 0 ? 'south' : 'north'}`].filter(Boolean).join(' ') || 'right here';
 
 /* ---- speech and thoughts. An arrow always points from whoever is under it towards the sugar,
@@ -1720,7 +1745,7 @@ const openRules = open => { $('settings').hidden = !open; shrink(false); buttons
 $('setup').onclick = () => openRules($('settings').hidden);
 $('shut').onclick = () => openRules(false);
 $('shrink').onclick = () => shrink(!$('rules').hidden);
-$('settings').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') openRules(false); });
+$('settings').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); openRules(false); } });
 $('replay').onclick = () => begin(world.seed);
 $('fresh').onclick = () => begin(world.seed + 1);
 const pan = (dx, dy) => {
