@@ -77,7 +77,9 @@ class Watched(World):
             return
         got = [c.id for c in self.creatures if c.sugar > had[c.id]]
         limit = self.config.tax_needy if people else int(max(had[i] for i in got)) + 1        # nobody that poor? Then it goes to the poorest quarter
-        self.shared_out = {"with": got, "under": limit}
+        levy = {c.id: events[c.id].taxed if c.id in events else 0 for c in self.creatures}
+        ahead = [c.id for c in self.creatures if c.sugar - had[c.id] > levy[c.id]]                # got more than was taken from them
+        self.shared_out = {"with": got, "under": limit, "ahead": ahead, "richest": max((had[i] + levy[i] for i in ahead), default=0)}
 
 
 def live(seed, days, tax=0):
@@ -94,6 +96,10 @@ def live(seed, days, tax=0):
                 handed = sum(o.gave for o in events if o.helped == e.creature.id)
                 handed += world.estates.get(e.creature.id, 0)
                 e.shared = e.got - handed if e.got - handed > 1e-9 else 0
+            e.took, e.given = e.taxed, e.shared      # what it notices. If both in one night, only the difference
+            if e.taxed and e.shared:
+                gain = e.shared - e.taxed
+                e.took, e.given = (-gain if gain <= -0.05 else 0), (gain if gain >= 0.05 else 0)
             e.choice = world.choices.get(e.creature.id)      # None for a lookout, which is on patrol
             e.around = world.around[e.creature.id]
             e.sight = e.around["sight"]         # how far it could see today, if long sight is banned on some days
@@ -170,6 +176,17 @@ def facts(life, day, lives):
 
 def word(n):
     return SMALL.get(n, str(n))
+
+
+def about(sugar, mine):
+    """Roughly how much, in words: "about two of my sugar" or "about two sugar"."""
+    if sugar < (0.75 if mine else 0.25):
+        much = "a little"
+    elif sugar < 2.25:
+        much = ["about half a", "about one", "about one and a half", "about two"][max(round(sugar * 2), 1) - 1]
+    else:
+        much = f"about {word(round(sugar))}"
+    return f"{much} of my sugar" if mine else f"{much} sugar"
 
 
 def way(east, south):
@@ -268,16 +285,21 @@ def senses(life, day, lives):
     for i, other in lives.items():
         if day in other and other[day][0].helped == c.id:
             say.append(f"{called(i, lives)} gave me sugar.")
-    # the tax, which it knows only as something the Committee does
-    for what, sugar, usual in (("took", e.taxed, [p.taxed for p in past]), ("gave me", e.shared, [p.shared for p in past])):
+    # the tax, which it knows only as something the Committee does. If sugar was taken and given back in one night, it's told
+    # only the difference (Edward's idea, 1 January 2027: being told both left nobody able to say how they were doing)
+    for what, sugar, usual in (("took", e.took, [p.took for p in past]), ("gave me", e.given, [p.given for p in past])):
         if sugar:
-            some = "a little" if sugar < 0.5 else "some"
             run = next((i for i, a in enumerate(reversed(usual)) if not a), len(usual)) + 1
-            line = f"The Committee {what} {some} {'of my ' if what == 'took' else ''}sugar"
-            if what == "took" and (others := sum(i != c.id for i in e.receipt["with"])):        # Edward's idea: say where it went
-                about = "a little" if sugar < 0.75 else ["about one", "about one and a half", "about two"][min(round(sugar * 2), 4) - 2] if sugar < 2.25 else f"about {word(round(sugar))}"
-                line = (f"The Committee took {about} of my sugar and shared it with {word(others)} other{'s' * (others > 1)}, "
-                        f"who had less than {word(round(e.receipt['under']))} put by")
+            line = f"The Committee {what} {about(sugar, what == 'took')}"
+            if what == "took":                      # Edward's idea: say where it went
+                both = bool(e.shared)
+                others = sum(i != c.id for i in e.receipt["ahead" if both else "with"])
+                if others:
+                    line += f" and shared it with {word(others)} other{'s' * (others > 1)}"
+                    if not both:
+                        line += f", who had less than {word(round(e.receipt['under']))} put by"
+                    elif e.receipt["richest"] < e.now - e.shared + e.taxed:
+                        line += ", who had less than me"
             say.append(line + "."
                        + (" It had never done that before." if past and not any(usual) else f" It has done that for {word(run)} days." if run >= 4 else ""))
     if e.met:
@@ -584,7 +606,7 @@ def write_all(args):
 
 def recipe_for(role, args):
     """A short code for everything that shapes the words. If it changes, the diaries are out of date."""
-    parts = [args.model, args.seed, args.tries, args.temperature, INSIDE, opening(role)] + ([rules_with(args.tax)[1]] if args.tax else [])
+    parts = [args.model, args.seed, args.tries, args.temperature, INSIDE, opening(role)] + ([rules_with(args.tax)[1], "the difference"] if args.tax else [])
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:12]
 
 

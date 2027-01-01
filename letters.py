@@ -41,13 +41,13 @@ def moments(life, day, lives):
             found.append((10, "neighbour", f"{called(i, lives)} starved today. It was beside me yesterday."))
     if left(e) < 1 and all(left(p) >= 1 for p in past):
         found.append((9, "hungry", "I am almost empty." + (" I have never been so empty before." if past else "")))
-    if e.taxed:
-        times = sum(p.taxed > 0 for p in past) + 1
+    if e.took:
+        times = sum(p.took > 0 for p in past) + 1
         if times == 1:
             found.append((9, "taxed", committee("took")))
         elif times in (30, 60):
             found.append((5, "taxed", f"{committee('took').split('. It ha')[0].rstrip('.')}. That makes {times} times."))
-    if e.shared and not any(p.shared for p in past):
+    if e.given and not any(p.given for p in past):
         found.append((7, "shared", committee("gave me")))
     givers = [i for i, other in lives.items() if day in other and other[day][0].helped == e.creature.id]
     if givers and past and not any(p.got > p.shared + 1e-9 for p in past):
@@ -184,7 +184,7 @@ def write(worlds, args):
     writer = None
     for world, tax in worlds:
         rules = rules_with(tax)[1]
-        parts = [args.model, args.seed, args.tries, args.temperature, *([] if args.apart else ["answering"]), examples(), [opening(v).split("Facts:")[0] for v in SPEAKERS], rules]
+        parts = [args.model, args.seed, args.tries, args.temperature, *([] if args.apart else ["answering"]), examples(), [opening(v).split("Facts:")[0] for v in SPEAKERS], rules, *(["the difference"] if tax else [])]
         recipe = hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:12]
         old = {day: (facts, signed, text) for day, facts, signed, text in
                db.execute("SELECT day, facts, signed, text FROM letters WHERE world=? AND recipe=?", (world, recipe))}
