@@ -379,6 +379,10 @@ facts in the first person; the model writes eight versions; checks throw some ou
   - The creatures are told two new things, both checked: "I could not see as far as I could yesterday" (or further), and "The Committee said I had been on my square long enough", only when that is what moved it.
     What they see now allows for a ban on long sight; before, it didn't. Facts for the 12 older sets checked are unchanged.
   - The other plans, worlds 200-349: "equal shares" in `island_strategy.py` loses 2.2 a world (nobody at all in 117 of 150) against 64.9 with no tax and 32.9 at 5%, but ends with half the sugar: 1,638 against 3,064.
+  - **Why seeing less leaves more sugar** (Edward's explanation, tested 1 January 2027, and right): with long sight they step past sugar they could eat today, towards a bigger pile further off, and mostly never eat that pile.
+    Walking burns nothing extra here: the cost is the missed meal. World 26's game with eyes open: they gave something up 829 times, and in about one in seven ate the square they were heading for. 953 sugar passed over, against 141.
+    Test: let them see far, but from day 6 take any sugar within a step first. Equal shares, worlds 200-259: 1,013 held with eyes open, 1,594 with the ban, 1,586 with this. World 26's game: 2,400, 4,114 and 3,650, so about a quarter of the gain there is something else.
+    Without a tax the ban still costs lives (90 starve from day 6, 65 with eyes open), because long sight is how they get off bare ground. Taking the nearest sugar first: 68.
 - Worlds 1, 28 and 29 were written by Edward on 29 December 2026. Settings has a box for a world's number, with a button for each world that has diaries.
 - **Whose gravestone?** (Edward's idea, 30 December 2026): pointing at a small gravestone on the page, or tapping it, shows whose it is, the day, the cause and the age. The creatures aren't told: their facts still say only "a gravestone".
 - **Read aloud** (Edward's idea, 30 December 2026, a trial): a button in the diary box reads the entry on show in one of Claude's four voices (`VOICES` in the page). It appears only where the page declares `tts`, which
