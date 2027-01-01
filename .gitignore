@@ -29,4 +29,5 @@ Wizard Schools Thread.md
 TheSugarscapeCommittee.png
 
 # Recordings of the sketches (the pieces cost credits, so keep them, but not here)
-casting/audio/
+casting/audio/*
+!casting/audio/*.mp3
