@@ -52,6 +52,7 @@ Sources it grew from:
 | `Claude Calling Orson - No Sugar From Nowhere.md` | The second sketch, set in world 26. Its facts were checked against the simulation and hold, so if a rule changes, it describes the island as it was on 27 December 2026. |
 | `Claude Calling Orson - Nothing Happened in 60 Days.md` | The third sketch: world 26 twice, with and without a 5% tax, told from the diary database. Checked on 29 December 2026: its database quotes and its numbers hold, except that Vera and No. 7 were 10 steps apart on the first morning (it says never closer than 12). |
 | `Claude Calling Orson - Please Print in Small Letters.md` | The fourth sketch: the receipt, the tax jackpot and the letters (worlds 26, 27 and 28). Checked on 30 December 2026: its quotes from the database and its numbers hold. |
+| `Claude Calling Orson - Nobody Seems to Be Doing Anything About It.md` | The fifth sketch: world 26's perfect game. Checked on 1 January 2027: its quotes from the database and its numbers hold, except that Pim's letter on day 59 isn't the last (days 72 and 89 have one each). Its count of 14,580 tomorrows came out as 14,575 when run again, and that run's best game wasn't the saved one. |
 | `Does Vera only go on watch once.md` | Edward's copy of the conversation that led to `lookout_days`. |
 | `Golfball+LoRA_Experiments/` | Edward's earlier mini-LLM scripts. Working code to reuse, see below. |
 
