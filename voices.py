@@ -31,7 +31,7 @@ import sys
 import time
 from pathlib import Path
 
-from experiments import rules_with
+from experiments import PERFECT, before_dawn, rules_with
 from world import Config, World
 
 HERE = Path(__file__).parent
@@ -45,9 +45,10 @@ class Watched(World):
     def look(self, c):
         """What's in sight as it looks round, before it moves: each square's sugar, and who and what is there."""
         n, x, y = self.config.size, c.square % self.config.size, c.square // self.config.size
-        places = [(x + dx, y + dy) for dx, dy, _ in self.view(c.vision)]
+        sight = 1 if self.config.ban_sight else c.vision
+        places = [(x + dx, y + dy) for dx, dy, _ in self.view(sight)]
         squares = [j * n + i for i, j in places if 0 <= i < n and 0 <= j < n]
-        self.around[c.id] = {"height": self.land[c.square], "sugar": [self.sugar[i] for i in squares], "sea": len(squares) < len(places),
+        self.around[c.id] = {"sight": sight, "height": self.land[c.square], "sugar": [self.sugar[i] for i in squares], "sea": len(squares) < len(places),
                              "graves": sum(i in self.graves for i in squares), "others": sum(self.at[i] is not None for i in squares)}
 
     def patrol(self, c):
@@ -57,9 +58,11 @@ class Watched(World):
     def choose(self, c):
         self.look(c)
         dice, here, n = self.daily.state, c.square, self.config.size
+        too_long = self.config.share and self.config.share_by == "square" and self.cap[here] >= 3 and c.stay >= self.config.max_stay
         result = super().choose(c)
         end, target, _, _, followed = result
-        self.choices[c.id] = {"east": target % n - here % n, "south": target // n - here // n, "sugar": self.sugar[target],
+        self.choices[c.id] = {"moved_on": too_long and not followed and self.sugar[here] >= self.sugar[target],      # it might have stayed otherwise
+                              "east": target % n - here % n, "south": target // n - here // n, "sugar": self.sugar[target],
                               "here": self.sugar[here], "followed": followed,
                               "toss": self.daily.state != dice}      # were there equals, so that chance decided?
         return result
@@ -68,6 +71,10 @@ class Watched(World):
         """Where the tax went: who got a share, and what they all had less than."""
         had = {c.id: c.sugar for c in self.creatures}
         super().split(pool, people, fallback, events)
+        if fallback != 0.25:                        # that was an estate shared among the young, not the tax
+            for c in self.creatures:
+                self.estates[c.id] = c.sugar - had[c.id]
+            return
         got = [c.id for c in self.creatures if c.sugar > had[c.id]]
         limit = self.config.tax_needy if people else int(max(had[i] for i in got)) + 1        # nobody that poor? Then it goes to the poorest quarter
         self.shared_out = {"with": got, "under": limit}
@@ -77,16 +84,19 @@ def live(seed, days, tax=0):
     """Run the world. Returns {creature id: {day: (its event, that morning's paper)}}."""
     world, lives = Watched(Config(**rules_with(tax)[0]), seed), {}
     for day in range(1, days + 1):
-        paper, world.choices, world.around, world.shared_out = world.paper, {}, {}, None
+        paper, world.choices, world.around, world.shared_out, world.estates = world.paper, {}, {}, None, {}
+        before_dawn(world, tax)
         events = world.step()["events"]
         for e in events:
             e.receipt = world.shared_out if e.taxed else None      # where its tax went
             e.shared = 0                        # what the tax gave it: all it got, less what a lookout handed it
             if world.config.tax and e.got:
                 handed = sum(o.gave for o in events if o.helped == e.creature.id)
+                handed += world.estates.get(e.creature.id, 0)
                 e.shared = e.got - handed if e.got - handed > 1e-9 else 0
             e.choice = world.choices.get(e.creature.id)      # None for a lookout, which is on patrol
             e.around = world.around[e.creature.id]
+            e.sight = e.around["sight"]         # how far it could see today, if long sight is banned on some days
             e.age = e.creature.age              # the creature goes on ageing, so note it now
             lives.setdefault(e.creature.id, {})[day] = (e, paper)
     return lives
@@ -127,7 +137,7 @@ def facts(life, day, lives):
     """What this creature could truthfully say about its day, in the first person so the model knows who is speaking."""
     e, paper = life[day]
     c, sugar = e.creature, round(e.now)
-    say = [f"Day {day}. I am {count(e.age, 'day')} old. I can see {count(c.vision, 'square')} and I need {c.metabolism} sugar a day."]
+    say = [f"Day {day}. I am {count(e.age, 'day')} old. I can see {count(e.sight, 'square')} and I need {c.metabolism} sugar a day."]
     say.append(f"I ate {e.ate}." if e.ate else "I found nothing to eat.")
     say.append(f"I have {sugar} sugar left, " + (f"enough for {count(int(e.now // c.metabolism), 'day')}." if e.now >= c.metabolism else "not enough for tomorrow."))
     same = 1
@@ -146,7 +156,7 @@ def facts(life, day, lives):
         say.append(f"{called(i, lives)} gave me {round(lives[i][day][0].gave)} sugar.")
     say.append(" and ".join(called(i, lives) for i in e.met[:2]) + (" was" if len(e.met) == 1 else " were") + " beside me." if e.met else "Nobody was beside me.")
     if e.heard:
-        seen = sum(h["east"] ** 2 + h["south"] ** 2 <= c.vision ** 2 for h in e.heard)
+        seen = sum(h["east"] ** 2 + h["south"] ** 2 <= e.sight ** 2 for h in e.heard)
         news = "could already see all of it" if seen == len(e.heard) else "could not see it" if not seen else "could already see some of it"
         tellers = called(e.heard[0]["who"], lives) if len(e.heard) == 1 else f"{len(e.heard)} others"
         say.append(f"{tellers} called out to me where sugar was. I {news}.")
@@ -209,6 +219,10 @@ def senses(life, day, lives):
     say = ["This is my first day." if not past else f"I have lived {word(len(past) + 1)} days."]
 
     say.append(scene(e))
+    if past and e.sight != past[-1].sight:
+        say.append("I could not see as far as I could yesterday." if e.sight < past[-1].sight else "I could see further than I could yesterday.")
+    if e.choice and e.choice["moved_on"]:
+        say.append("The Committee said I had been on my square long enough.")
     if e.choice and decided(e):
         say.append(decided(e))
 
@@ -278,7 +292,7 @@ def senses(life, day, lives):
         say.append("Nobody was beside me." + (" Nobody ever has been." if alone == len(past) + 1 and past else
                                               f" Nobody has been for {word(alone)} days." if alone >= 4 else ""))
     if e.heard:
-        seen = [h["east"] ** 2 + h["south"] ** 2 <= c.vision ** 2 for h in e.heard]
+        seen = [h["east"] ** 2 + h["south"] ** 2 <= e.sight ** 2 for h in e.heard]
         tellers = called(e.heard[0]["who"], lives) if len(e.heard) == 1 else "Several others"
         say.append(f"{tellers} called out to me where sugar was. " + ("I was already looking at it." if all(seen) else
                    "I could not see it myself." if not any(seen) else "I was already looking at some of it."))
@@ -589,6 +603,7 @@ def main():
     ap.add_argument("--model", default="Qwen/Qwen3-1.7B-Base")
     ap.add_argument("--all", action="store_true", help="every day of one world, into diaries/diaries.db, without the plain control")
     ap.add_argument("--tax", type=int, default=0, choices=(0, 1, 2, 5, 10), help="with a wealth tax of this many percent a day")
+    ap.add_argument("--perfect", dest="tax", action="store_const", const=PERFECT, help="the perfect game, for world 26 only: its rules change from day to day")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")      # Windows consoles need telling
     if args.all:
@@ -604,7 +619,7 @@ def main():
     else:
         parts = [(voice, whose) for whose in cast for voice in (whose, "plain")]
 
-    title = f"# World {args.world}{f' with a {args.tax}% tax' if args.tax else ''}: diaries"
+    title = f"# World {args.world}{f' with {rules_with(args.tax)[1]}' if args.tax else ''}: diaries"
     page = [title, "", "Cast: " + ", ".join(f"{role} is {name}" if role != name.lower() else name for role, name in who.items()) + ".",
             f"Model seed {args.seed}, temperature {args.temperature}, best of {args.tries}. *Plain* is the same model with no character."
             + (" They are told their own numbers." if args.numbers else " They know only what they have noticed.")]

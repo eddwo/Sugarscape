@@ -20,7 +20,7 @@ import sys
 from contextlib import closing
 
 import headlines
-from experiments import rules_with
+from experiments import PERFECT, rules_with, tax_named
 from voices import HERE, SPEAKERS, called, choose_cast, live, opening, problem, runs, scene, senses, sentences, word
 
 MOST, GAP = 14, 5                   # letters in 100 days, and the fewest days from one to the next
@@ -223,17 +223,18 @@ def main():
     p.add_argument("--tries", type=int, default=8, help="half the versions of each letter to choose from")
     p.add_argument("--temperature", type=float, default=0.8)
     p.add_argument("--tax", type=int, default=0, choices=(0, 1, 2, 5, 10), help="with a wealth tax of this many percent a day")
+    p.add_argument("--perfect", dest="tax", action="store_const", const=PERFECT, help="world 26's perfect game, whose rules change from day to day")
     args = p.parse_args()
     args.rank, args.alpha, args.dropout = 8, 16, 0.0             # lora_author.load wants these
     sys.stdout.reconfigure(encoding="utf-8")
     jobs = [(world, args.tax) for world in args.worlds]
     if not jobs:
         with closing(sqlite3.connect(HERE / "diaries" / "diaries.db")) as db:
-            jobs = list(dict.fromkeys((world, round(100 * float(rules.split()[1])) if rules else 0)
+            jobs = list(dict.fromkeys((world, tax_named(rules))
                                       for world, rules in db.execute("SELECT DISTINCT world, rules FROM diaries ORDER BY world, rules")))
     if args.days_only:
         for world, tax in jobs:
-            print(f"World {world}{f' with a {tax}% tax' if tax else ''}")
+            print(f"World {world}{f' with {rules_with(tax)[1]}' if tax else ''}")
             for m in post(world, tax):
                 print(f"  day {m['day']:3}  {m['voice']:6} {m['kind']:9} {m['facts']}  [{m['signed']}]")
     else:

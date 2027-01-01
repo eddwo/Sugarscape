@@ -16,7 +16,7 @@ import re
 import sqlite3
 from contextlib import closing
 
-from experiments import rules_with
+from experiments import PERFECT, before_dawn, rules_with, tax_named
 from voices import HERE, NOT_HERE, SMALL, WORDS
 from world import Config, World
 
@@ -87,6 +87,7 @@ def news(seed, days=101, tax=0):
                                                                                                     # or the paper would go on saying nobody has starved
             out.append((day, *found[0]))
             last = day
+        before_dawn(world, tax)
         died = [e for e in world.step()["events"] if e.died and e.creature.name]
     return out
 
@@ -208,17 +209,18 @@ def main():
     p.add_argument("--tries", type=int, default=24)
     p.add_argument("--temperature", type=float, default=0.8)
     p.add_argument("--tax", type=int, default=0, choices=(0, 1, 2, 5, 10), help="with a wealth tax of this many percent a day")
+    p.add_argument("--perfect", dest="tax", action="store_const", const=PERFECT, help="world 26's perfect game, whose rules change from day to day")
     args = p.parse_args()
     args.rank, args.alpha, args.dropout = 8, 16, 0.0             # lora_author.load wants these
     jobs = [(world, args.tax) for world in args.worlds]
     if not jobs:
         with closing(sqlite3.connect(HERE / "diaries" / "diaries.db")) as db:
-            jobs = [(world, round(100 * float(rules.split()[1])) if rules else 0)
+            jobs = [(world, tax_named(rules))
                     for world, rules in db.execute("SELECT DISTINCT world, rules FROM diaries ORDER BY world, rules")]
             jobs = list(dict.fromkeys(jobs))              # a tax may have been tried with two rules for lookouts. This writes for today's
     if args.days_only:
         for world, tax in jobs:
-            print(f"World {world}{f' with a {tax}% tax' if tax else ''}", *(f"  day {day:3}  {kind}: {what}" for day, kind, what in news(world, tax=tax)), sep="\n")
+            print(f"World {world}{f' with {rules_with(tax)[1]}' if tax else ''}", *(f"  day {day:3}  {kind}: {what}" for day, kind, what in news(world, tax=tax)), sep="\n")
     else:
         write(jobs, args)
 

@@ -1,4 +1,4 @@
-"""Copies the kept diaries, headlines and letters from diaries/diaries.db into the island page.
+"""Copies the kept diaries, headlines and letters from diaries/diaries.db into the island page, and the perfect game's rules.
 
     python update_diaries.py            every world that has been written
     python update_diaries.py 26         just these worlds
@@ -11,6 +11,7 @@ import json
 import sqlite3
 import sys
 
+from experiments import ISLAND, PERFECT, PERFECT_WORLD, plan, rules_with
 from update_island import HERE, PAGE
 
 START, END = "<!-- >>> diaries, copied in by update_diaries.py -->\n", "<!-- <<< end of diaries -->\n"
@@ -62,6 +63,17 @@ def letters(only=()):
     return out
 
 
+def games():
+    """{"26 perfect": {day: the rules that change that morning}}. Day 1 has every rule that isn't the island's usual one."""
+    days, first = plan(), rules_with(PERFECT)[0]
+    out = {1: {name: value for name, value in first.items() if value != ISLAND.get(name)} | days[0]}
+    for day in range(2, len(days) + 1):
+        new = {name: value for name, value in days[day - 1].items() if value != days[day - 2][name]}
+        if new:
+            out[day] = new
+    return {f"{PERFECT_WORLD} {PERFECT}": out}
+
+
 if __name__ == "__main__":
     only = [int(a) for a in sys.argv[1:]]
     in_order = lambda it: dict(sorted(it.items(), key=lambda pair: (int(pair[0].split()[0]), pair[0])))
@@ -77,6 +89,7 @@ if __name__ == "__main__":
     words = pack(diaries)
     PAGE.write_text(before + START + f'<script type="application/json" id="diaries">{words}</script>\n'
                     + f'<script type="application/json" id="headlines">{pack(news)}</script>\n'
-                    + f'<script type="application/json" id="letters">{pack(post)}</script>\n' + END + after, encoding="utf-8")
+                    + f'<script type="application/json" id="letters">{pack(post)}</script>\n'
+                    + f'<script type="application/json" id="games">{pack(games())}</script>\n' + END + after, encoding="utf-8")
     for world, cast in diaries.items():
         print(f"World {world}: {sum(map(len, cast.values()))} diaries by {len(cast)} creatures, {len(news.get(world, {}))} headlines, {len(post.get(world, {}))} letters, {len(words) / 1000:.0f} KB in all.")

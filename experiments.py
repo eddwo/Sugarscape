@@ -8,6 +8,7 @@ import os
 import sqlite3
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 
 from world import Config, World
@@ -24,12 +25,39 @@ def rules_with(tax=0, watch=None):
     The page uses the same names to find the diaries that fit what it's showing.
 
     Under a tax hardly anyone ever has 80 days of sugar in hand, so lookouts set out with 40 and go home below 20.
-    watch=80 is how it was at first, when nobody in a taxed world went on watch. Its name is just "tax 0.05"."""
+    watch=80 is how it was at first, when nobody in a taxed world went on watch. Its name is just "tax 0.05".
+    "perfect" instead of a percentage is the best game found for world 26, which starts with its first day's rules."""
     if not tax:
         return dict(ISLAND), ""
+    if tax == PERFECT:
+        return {**ISLAND, "tax": True, "share": True, **plan()[0]}, PERFECT
     watch = watch or 40
     return ({**ISLAND, "tax": True, "tax_rate": tax / 100, "lookout_days": watch, "lookout_home": watch / 2},
             f"tax {tax / 100:g}" + (f" watch {watch:g}" if watch != 80 else ""))
+
+
+# A game whose rules change from day to day: the best one found for world 26 (perfect_game.py), where nobody starves.
+PERFECT, PERFECT_WORLD = "perfect", 26
+
+
+@lru_cache
+def plan():
+    """The perfect game's rules, one set for each of its 100 days."""
+    return json.loads((Path(__file__).parent / "w26_best_game.json").read_text(encoding="utf-8"))
+
+
+def before_dawn(world, tax):
+    """Call this before each step: in the perfect game, it puts tomorrow's rules in place. Otherwise it does nothing."""
+    if tax == PERFECT:
+        if world.seed != PERFECT_WORLD:
+            raise ValueError(f"The perfect game was made for world {PERFECT_WORLD}, not world {world.seed}.")
+        for name, value in plan()[min(world.day, len(plan()) - 1)].items():
+            setattr(world.config, name, value)
+
+
+def tax_named(rules):
+    """The other way round from rules_with: "tax 0.05 watch 40" is 5, and "perfect" is "perfect"."""
+    return rules or 0 if rules in ("", PERFECT) else round(100 * float(rules.split()[1]))
 
 
 def run_world(job):
@@ -91,7 +119,7 @@ def read_diaries(world, who=None, versions=False, tax=0, watch=None, file=DIARIE
     """The written diaries of one world, straight from the database, as a table.
 
     who is a voice ("pim", "vera", "oldest", "tired", "loner"), a creature's number, or nothing for everyone.
-    tax=5 gives the ones written with a 5% wealth tax. With watch=80 too, the first set, when lookouts needed 80 days of sugar to set out.
+    tax="perfect" gives the ones written for world 26's perfect game. tax=5 gives the ones written with a 5% wealth tax. With watch=80 too, the first set, when lookouts needed 80 days of sugar to set out.
     versions=True gives every version that was tried, with why it was thrown out and whether it was the one kept.
     If a creature's diaries have been written more than once, this is the newest set, the same as on the page.
     The file is opened for reading only, so nothing here can change it.
@@ -101,7 +129,7 @@ def read_diaries(world, who=None, versions=False, tax=0, watch=None, file=DIARIE
         rows = pd.read_sql_query("SELECT rowid AS n, * FROM diaries WHERE world = ? AND rules = ? ORDER BY rowid", db, params=(world, rules_with(tax, watch)[1]))
         worlds = [f"{w} with {r}" if r else w for w, r in db.execute("SELECT DISTINCT world, rules FROM diaries ORDER BY world, rules")]
     if rows.empty:
-        raise ValueError(f"No diaries for world {world}{f' with a {tax}% tax' if tax else ''}. Worlds written so far: {worlds}")
+        raise ValueError(f"No diaries for world {world}{f' with {rules_with(tax)[1]}' if tax else ''}. Worlds written so far: {worlds}")
     rows = rows[rows["recipe"] == rows.groupby("creature")["recipe"].transform("last")]
     if who is not None:
         wrote = rows[["voice", "creature"]].drop_duplicates()

@@ -43,6 +43,7 @@ Sources it grew from:
 | `headlines.py`, `voices/paper.md` | Headlines for the island's newspaper: the numbers pick the newsworthy mornings, the model finds the words. Kept in a second table, `headlines`, in `diaries.db`. |
 | `letters.py`, `voices/letters.md` | Letters to the newspaper from the five diarists: the numbers pick who writes, when and what about, the model finds the words. Third table, `letters`. |
 | `update_diaries.py` | Copies the chosen diaries, headlines and letters from `diaries/diaries.db` into the island page. |
+| `perfect_game.py`, `island_strategy.py`, `w26_*.json` | By another Claude, 30 December 2026: a search for the best day-by-day rules for world 26, some simpler plans for any world, and the games found. |
 | `sugarscape.ipynb` | The first simulation (by Sonnet 5.6). Kept as it was; `world.py` reproduces its results. |
 | `the_committee_for_fairness_a_sugarscape_simulation.html` | Interactive page (by Gemini). Good look and controls; sight halos, rule switches, click to inspect. |
 | `think_complexity_sugarscape.ipynb` | Allen Downey's Sugarscape (MIT License), runnable on its own, with Vera and Pim added. An independent check on ours. |
@@ -368,6 +369,15 @@ facts in the first person; the model writes eight versions; checks throw some ou
 - **The tax window** (Edward's idea, 30 December 2026): on the island page, only in a world with the tax. The last eight days: total, how many paid, how many were given a share, and the threshold. Folded, it shows the latest day on one line.
   The Tax button shows or hides it. `Audited` in the page notes the figures without changing the world, as `Watched` does for the receipt, and the threshold means the same as there. Same figures as Python in 12 worlds, 1,160 taxed days.
   - What it showed: when just one creature has less than 15, it gets everything that was taken. 60 worlds at 5%: 213 of 5,789 taxed days, about 21 sugar each time. That lifts it from poorest past about 33 of the other 49 (25 worlds, 75 times; never fewer than 22).
+- **The perfect game** (Edward's idea, 1 January 2027): `w26_best_game.json`, 36 rule changes in 100 days, found by trying out tomorrow before choosing today. In world 26 nobody starves, 50 die of old age, and 4,114 sugar
+  is held on day 100. It's the best found, not proof of the best possible. Made for world 26: in 29 other worlds (0-29) it loses 0 to 22.
+  - "26, perfect game" in Settings plays it, with a panel for the day's rules. `--perfect` on `voices.py --all`, `headlines.py` and `letters.py` writes for it, and `read_diaries(26, tax="perfect")` reads it.
+    `before_dawn` in `experiments.py` puts each day's rules in place. The page gets the rules from `update_diaries.py`. Page and Python agree on all 100 days.
+  - How it works: the tax takes 50% of anything above 15 at first, and everything above 8 from day 18. From day 7 nearly everyone sees one square. Around day 60, as the first creatures reach old age, only one creature at a time
+    is under the limit, so it gets everything: No. 56 is born to about 1,400 sugar on day 61, and No. 27 is given 1,126 the next evening.
+  - The creatures are told two new things, both checked: "I could not see as far as I could yesterday" (or further), and "The Committee said I had been on my square long enough", only when that is what moved it.
+    What they see now allows for a ban on long sight; before, it didn't. Facts for the 12 older sets checked are unchanged.
+  - The other plans, worlds 200-349: "equal shares" in `island_strategy.py` loses 2.2 a world (nobody at all in 117 of 150) against 64.9 with no tax and 32.9 at 5%, but ends with half the sugar: 1,638 against 3,064.
 - Worlds 1, 28 and 29 were written by Edward on 29 December 2026. Settings has a box for a world's number, with a button for each world that has diaries.
 - **Whose gravestone?** (Edward's idea, 30 December 2026): pointing at a small gravestone on the page, or tapping it, shows whose it is, the day, the cause and the age. The creatures aren't told: their facts still say only "a gravestone".
 - **Read aloud** (Edward's idea, 30 December 2026, a trial): a button in the diary box reads the entry on show in one of Claude's four voices (`VOICES` in the page). It appears only where the page declares `tts`, which
