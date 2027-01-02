@@ -16,10 +16,13 @@ speak   USES CREDITS. Records the sketch in pieces, joins them, and saves one .w
         --redo 3 records piece 3 again, if you didn't like how it came out.
 
 A silence in the sketch ends a piece, and becomes a real silence. You can add directions inside a line: [whispering] They never come down on the sand.
+For a sound effect, add a line like this to the script: # (Sound, 2 seconds, 40%: one drip of water into a bucket)
+The percentage is how loud, and can be left out. Sounds cost 40 credits a second, and the same words twice are only paid for once.
 voices and speak need a line ELEVENLABS_API_KEY=... in a file called .env in this folder. Git ignores that file.
 Your sketch is never changed. Needs nothing but Python.
 """
 import argparse
+import array
 import hashlib
 import json
 import os
@@ -40,6 +43,7 @@ VOICES = CASTING / "voices.json"
 API = "https://api.elevenlabs.io"
 MODEL = "eleven_v4"
 RATE = 24000        # sound samples a second. 44100 needs a dearer plan
+SOUNDS, LOUD = "eleven_text_to_sound_v3", 40      # the model for sound effects, and how loud they usually are, in %
 LONGEST = 2000      # characters in one piece: ElevenLabs says longer ones may be cut short
 GAP, NEW_PART, SILENCE = 0.4, 1.5, 2.5      # seconds of quiet: between pieces, between sections, and for (Silence.)
 SHORTEST = 5        # quotes of fewer words than this ("some") stay with whoever is quoting them
@@ -47,7 +51,8 @@ SHORTEST = 5        # quotes of fewer words than this ("some") stay with whoever
 HELP = """\
 # Who says what. Change anything you like, then run: python cast_sketch.py check, and then speak.
 # Each line is NAME: words. Lines with no gap between them are one paragraph, and the voice changes in the middle.
-# "## " starts a new section. "# (Silence.)" is a pause. Other lines starting with "# " are notes, and aren't spoken.
+# "## " starts a new section. "# (Silence.)" is a pause. "# (Sound, 2 seconds: a drip)" is a sound effect.
+# Other lines starting with "# " are notes, and aren't spoken.
 """
 
 
@@ -155,7 +160,8 @@ def make_script(sketch):
 
 
 def read_script(text):
-    """The script as [(title, [paragraph])], each paragraph a list of (name, words). None is a silence."""
+    """The script as [(title, [paragraph])], each paragraph a list of (name, words).
+    None is a silence, and a tuple (seconds, loudness, description) is a sound effect."""
     parts, paragraph = [("Opening", [])], []
     for number, line in enumerate([*text.splitlines(), ""], 1):
         line = line.strip()
@@ -166,6 +172,12 @@ def read_script(text):
             paragraph = []
         elif line.lower().startswith("# (silence"):
             parts[-1][1].append(None)
+            paragraph = []
+        elif line.lower().startswith("# (sound"):
+            sound = re.fullmatch(r"# \(sound, ([\d.]+) seconds?(?:, (\d+)%)?: (.+)\)", line, re.I)
+            if not sound or not 0.5 <= float(sound[1]) <= 30:
+                sys.exit(f"Line {number} should look like this, with 0.5 to 30 seconds: # (Sound, 2 seconds, 40%: one drip of water)")
+            parts[-1][1].append((float(sound[1]), int(sound[2] or LOUD), sound[3]))
             paragraph = []
         elif not line.startswith("#"):
             said = re.match(r"([^a-z:]+):\s*(.+)", line)
@@ -213,26 +225,48 @@ def list_voices():
 
 
 def pieces_of(parts):
-    """The script cut into pieces short enough to record, as [(seconds of quiet before it, [(name, words)])]."""
+    """The script cut into pieces short enough to record, as [(seconds of quiet before it, [(name, words)] or a sound effect)]."""
     pieces = []
     for _, paragraphs in parts:
-        quiet = NEW_PART
-        runs = [[]]
-        for paragraph in paragraphs:
-            runs.append([]) if paragraph is None else runs[-1].append(paragraph)
-        for n, run in enumerate(runs):
-            quiet = SILENCE if n else quiet
-            sizes = [sum(len(words) for _, words in paragraph) for paragraph in run]
-            fair = sum(sizes) / max(1, -(-sum(sizes) // LONGEST))       # so that the last piece isn't a scrap
-            piece, size = [], 0
-            for paragraph, more in zip(run, sizes):
-                if piece and (size + more > LONGEST or size >= fair):
-                    pieces.append((quiet, piece))
-                    piece, size, quiet = [], 0, GAP
-                piece, size = piece + paragraph, size + more
-            if piece:
+        quiet, run = NEW_PART, []
+        for paragraph in [*paragraphs, None]:
+            if isinstance(paragraph, list):
+                run.append(paragraph)
+                continue
+            for piece in cut(run):                          # a silence or a sound ends the run of talking
                 pieces.append((quiet, piece))
+                quiet = GAP
+            run = []
+            if paragraph is None:
+                quiet = SILENCE
+            else:
+                pieces.append((quiet, paragraph))
+                quiet = GAP
     return pieces
+
+
+def cut(run):
+    """Paragraphs with no pause between them, as pieces of about the same size."""
+    sizes = [sum(len(words) for _, words in paragraph) for paragraph in run]
+    fair = sum(sizes) / max(1, -(-sum(sizes) // LONGEST))                   # so that the last piece isn't a scrap
+    piece, size = [], 0
+    for paragraph, more in zip(run, sizes):
+        if piece and (size + more > LONGEST or size >= fair):
+            yield piece
+            piece, size = [], 0
+        piece, size = piece + paragraph, size + more
+    if piece:
+        yield piece
+
+
+def prepare(heard, seconds, percent):
+    """A sound effect ready to join in: one channel, its loudest moment at this percentage of the most there can be, and faded out."""
+    samples = array.array("h", heard)
+    if len(samples) > 1.5 * seconds * RATE:                 # they come in stereo, with left and right taking turns
+        samples = [(left + right) / 2 for left, right in zip(samples[::2], samples[1::2])]
+    scale, end = 32767 * percent / 100 / max(1, max(map(abs, samples))), len(samples)
+    fade = RATE // 4
+    return array.array("h", (round(x * scale * min(1, (end - n) / fade)) for n, x in enumerate(samples))).tobytes()
 
 
 def speak(parts, voices, out, model, redo):
@@ -244,11 +278,15 @@ def speak(parts, voices, out, model, redo):
     def record(n):
         """Make sure piece n is on the disk. Gives back its file, and whether it had to be recorded."""
         piece = pieces[n - 1][1]
-        message = {"model_id": model, "inputs": [{"text": words, "voice_id": voices[name]} for name, words in piece]}
+        if isinstance(piece, tuple):
+            path, message = "/v1/sound-generation", {"model_id": SOUNDS, "text": piece[2], "duration_seconds": piece[0]}
+        else:
+            path = "/v1/text-to-dialogue"
+            message = {"model_id": model, "inputs": [{"text": words, "voice_id": voices[name]} for name, words in piece]}
         file = kept / (hashlib.sha256(json.dumps(message, sort_keys=True).encode()).hexdigest()[:20] + ".pcm")
         fresh = n in redo or not file.exists()
         if fresh:
-            heard = ask(f"/v1/text-to-dialogue?output_format=pcm_{RATE}", message)
+            heard = ask(f"{path}?output_format=pcm_{RATE}", message)
             if len(heard) < RATE // 5 or len(heard) % 2:
                 sys.exit(f"Piece {n} came back empty or broken, so it wasn't kept. The ones before it are safe.")
             file.write_bytes(heard)
@@ -262,10 +300,17 @@ def speak(parts, voices, out, model, redo):
             raise
     for n, ((quiet, piece), (file, fresh)) in enumerate(zip(pieces, takes), 1):
         heard = file.read_bytes()
+        if isinstance(piece, tuple):
+            heard = prepare(heard, piece[0], piece[1])
+            about = f"{piece[0]:g} seconds of sound"
+            first = piece[2]
+        else:
+            about = f"{sum(len(w) for _, w in piece):,} characters"
+            first = f"{piece[0][0]}: {piece[0][1]}"
         at = len(sound) / RATE / 2 + (quiet if sound else 0)
         sound += (b"" if not sound else bytes(2 * int(RATE * quiet))) + heard
-        print(f"Piece {n:2} of {len(pieces)}, from {int(at // 60)}:{int(at % 60):02}, {sum(len(w) for _, w in piece):5,} characters, "
-              f"{'recorded' if fresh else 'already had it'}: {piece[0][0]}: {piece[0][1][:45]}", flush=True)
+        print(f"Piece {n:2} of {len(pieces)}, from {int(at // 60)}:{int(at % 60):02}, {about}, "
+              f"{'recorded' if fresh else 'already had it'}: {first[:50]}", flush=True)
     with wave.open(str(out), "wb") as file:
         file.setnchannels(1)
         file.setsampwidth(2)
@@ -309,7 +354,8 @@ def main():
         if not parts:
             sys.exit(f"No section called {a.part}. There are: {', '.join(titles)}")
     count = {}
-    for name, words in (piece for _, paragraphs in parts for paragraph in paragraphs for piece in paragraph or []):
+    for name, words in (piece for _, paragraphs in parts for paragraph in paragraphs
+                        if isinstance(paragraph, list) for piece in paragraph):
         lines, letters = count.get(name, (0, 0))
         count[name] = lines + 1, letters + len(words)
     voices = load_voices()
@@ -319,6 +365,9 @@ def main():
     for name, (lines, letters) in sorted(count.items(), key=lambda c: -c[1][1]):
         print(f"{name:10}{lines:5} lines{letters:8,} characters   {voices.get(name) or 'NO VOICE YET'}")
     print(f"{'Total':10}{sum(n for n, _ in count.values()):5} lines{sum(n for _, n in count.values()):8,} characters, in {len(parts)} sections")
+    sounds = {(p[0], p[2]) for _, paragraphs in parts for p in paragraphs if isinstance(p, tuple)}
+    if sounds:
+        print(f"Sounds    {len(sounds):5} different, {sum(s for s, _ in sounds):g} seconds, about {sum(s for s, _ in sounds) * 40:,.0f} credits")
 
     if a.do == "speak":
         missing = [name for name in count if not voices.get(name)]
